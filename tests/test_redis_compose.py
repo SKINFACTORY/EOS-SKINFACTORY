@@ -33,9 +33,11 @@ class RedisComposeConfigurationTests(unittest.TestCase):
         self.assertEqual(redis["restart"], "unless-stopped")
         self.assertIn(
             str(redis["mem_limit"]).lower(),
-            {"768m", "768mb", str(768 * 1024 * 1024)},
+            {"192m", "192mb", str(192 * 1024 * 1024)},
         )
         self.assertNotIn("ports", redis)
+        self.assertNotEqual(redis.get("privileged", False), True)
+        self.assertIn("no-new-privileges:true", redis["security_opt"])
         self.assertEqual(network_names(redis), {"redis_internal"})
         self.assertTrue(self.compose["networks"]["redis_internal"]["internal"])
         self.assertIn("backend", self.compose["networks"])
@@ -74,7 +76,7 @@ class RedisComposeConfigurationTests(unittest.TestCase):
         command_text = " ".join(command) if isinstance(command, list) else command
         self.assertIn("--appendonly yes", command_text)
         self.assertIn("--appendfsync everysec", command_text)
-        self.assertIn("--maxmemory 640mb", command_text)
+        self.assertIn("--maxmemory 128mb", command_text)
         self.assertIn("--maxmemory-policy noeviction", command_text)
         self.assertIn("--requirepass", command_text)
         self.assertIn("REDIS_PASSWORD", json.dumps(redis["environment"]))

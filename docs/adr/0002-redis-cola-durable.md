@@ -17,10 +17,12 @@ en esta etapa.
 - Se activa AOF con `appendfsync everysec`. Esto reduce el riesgo de perder
   datos ante un reinicio, aunque una caída abrupta aún puede perder
   aproximadamente el último segundo de escrituras; AOF no sustituye backups.
-- El contenedor tiene un límite de 768 MiB y Redis limita su dataset a 640 MiB.
+- El contenedor tiene un límite estricto de 192 MiB y Redis limita su dataset
+  a 128 MiB.
   `maxmemory-policy noeviction` evita descartar silenciosamente claves de una
   cola; si se agota el presupuesto, las escrituras deben fallar y el futuro
-  productor tendrá que tratar ese error.
+  productor tendrá que tratar ese error. El límite deja 64 MiB para la memoria
+  no contabilizada en `maxmemory`, incluida la sobrecarga del proceso y AOF.
 - Redis y el servicio Compose actual `api` se conectan a `redis_internal`, una
   red dedicada con `internal: true`. `api` también se conecta a `backend`, que
   conserva la comunicación entre Traefik, API, UI, Ollama y Postgres.
@@ -39,12 +41,11 @@ en esta etapa.
 
 ## Consecuencias y límites conocidos
 
-El límite de 768 MiB acota el contenedor, pero no demuestra que el plano de
-control completo cumpla el objetivo de menos de 3 GiB en reposo. Los límites
-configurados de memoria son topes, no mediciones de consumo real; no se dispone
-de una medición de reposo reproducible para este cambio. La suma de límites de
-los servicios tampoco equivale a su consumo en reposo. Ese objetivo deberá
-verificarse con mediciones de la instalación completa, en el hardware y carga
+Redis es el único contenedor nuevo en este entregable y su límite estricto de
+192 MiB mantiene su presupuesto incremental por debajo de 3 GiB. Ese tope no
+demuestra el consumo real en reposo: no se dispone de una medición reproducible
+para este cambio. El presupuesto total del plano de control deberá verificarse
+con mediciones de la instalación completa, en el hardware y carga
 representativos, antes de afirmar cumplimiento.
 
 La prueba del CI valida la configuración renderizada por Docker Compose y no

@@ -65,7 +65,7 @@ services:
     command:
       - sh
       - -c
-      - 'exec redis-server --appendonly yes --appendfsync everysec --maxmemory 640mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"'
+      - 'exec redis-server --appendonly yes --appendfsync everysec --maxmemory 128mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"'
     volumes:
       - redis_data:/data
     networks:
@@ -76,7 +76,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
-    mem_limit: 768m
+    mem_limit: 192m
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
