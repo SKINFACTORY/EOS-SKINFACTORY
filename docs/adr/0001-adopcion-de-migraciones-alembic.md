@@ -22,7 +22,9 @@ un esquema parcial o incompatible.
 - Las revisiones Alembic son la fuente de verdad del esquema; `0001` se conserva
   sin cambios porque ya coincide con los modelos.
 - No se añade detección automática ni `create_all` al arranque de producción.
-- Solo se debe adoptar una base sin versión después de una copia de seguridad
+- Antes de ejecutar cualquier migración o `stamp` en una base real, se debe
+  generar un `pg_dump` y verificar que el archivo puede leerse y restaurarse.
+- Solo se debe adoptar una base sin versión después de esa copia de seguridad
   verificada, detener temporalmente los escritores y confirmar que las tablas,
   tipos, nulabilidad, claves, constraints y reglas de borrado coinciden con
   `0001`.
@@ -40,9 +42,5 @@ un esquema parcial o incompatible.
 Las bases nuevas siguen aplicando `0001` automáticamente. Las bases existentes
 que ya tengan exactamente ese esquema requieren una adopción explícita; esto
 prioriza la preservación de datos sobre una actualización automática ambigua.
-La prueba de migraciones valida tanto la correspondencia del esquema como la
-conservación de un mensaje al marcar una base existente y actualizarla.
-
-Esta entrega no añade acceso al socket Docker ni ejecución de comandos del host
-por parte de la IA. La operación `stamp` es una acción administrativa explícita,
-ejecutada por un operador con acceso autorizado.
+Las pruebas validan la correspondencia del esquema, que `upgrade head` es
+idempotente y que marcar una base existente compatible conserva un mensaje.

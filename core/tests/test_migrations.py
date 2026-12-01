@@ -33,6 +33,7 @@ def test_initial_migration_matches_current_models(tmp_path: Path) -> None:
     database_url = f"sqlite+aiosqlite:///{database_path}"
 
     run_alembic(database_url, "upgrade", "head")
+    run_alembic(database_url, "upgrade", "head")
 
     with create_engine(f"sqlite:///{database_path}").connect() as connection:
         differences = compare_metadata(
@@ -64,6 +65,7 @@ def test_existing_schema_can_be_stamped_without_losing_data(
         )
 
     run_alembic(database_url, "stamp", "0001")
+    run_alembic(database_url, "upgrade", "head")
     run_alembic(database_url, "upgrade", "head")
 
     with create_engine(f"sqlite:///{database_path}").connect() as connection:
