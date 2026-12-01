@@ -68,6 +68,8 @@ services:
       - noeviction
     volumes:
       - redis_data:/data
+    networks:
+      - redis_internal
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -176,6 +178,10 @@ volumes:
   postgres_data:
   redis_data:
   ollama_data:
+
+networks:
+  redis_internal:
+    internal: true
 
 configs:
   traefik_static:

@@ -21,9 +21,13 @@ en esta etapa.
   `maxmemory-policy noeviction` evita descartar silenciosamente claves de una
   cola; si se agota el presupuesto, las escrituras deben fallar y el futuro
   productor tendrá que tratar ese error.
-- No se crea una red adicional ni se exponen puertos del host. Se mantiene la
-  topología interna Compose y no se agrega dependencia a otros servicios antes
-  de que exista un consumidor.
+- Redis se conecta únicamente a `redis_internal`, una red Compose dedicada con
+  `internal: true`; ningún otro servicio se conecta a ella todavía. Esto evita
+  el acceso de los contenedores de la red predeterminada y el acceso externo.
+  La API y el worker deberán añadirse explícitamente a esta red cuando se
+  implementen sus consumidores.
+- No se exponen puertos del host ni se agrega dependencia a otros servicios
+  antes de que exista un consumidor.
 - El servicio solo mide su estado mediante Redis. No se monta el socket Docker
   ni se habilita ejecución de comandos en el host o NAS.
 
@@ -38,4 +42,5 @@ verificarse con mediciones de la instalación completa, en el hardware y carga
 representativos, antes de afirmar cumplimiento.
 
 La prueba del CI valida la configuración renderizada por Docker Compose y no
-arranca contenedores ni modifica volúmenes.
+arranca contenedores ni modifica volúmenes. Redis queda aislado hasta que un
+entregable posterior conecte explícitamente los componentes autorizados.

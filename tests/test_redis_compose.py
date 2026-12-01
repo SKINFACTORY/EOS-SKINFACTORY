@@ -29,6 +29,15 @@ class RedisComposeConfigurationTests(unittest.TestCase):
             {"768m", "768mb", str(768 * 1024 * 1024)},
         )
         self.assertNotIn("ports", redis)
+        self.assertIn("redis_internal", redis["networks"])
+        self.assertTrue(self.compose["networks"]["redis_internal"]["internal"])
+        self.assertTrue(
+            all(
+                "redis_internal" not in service.get("networks", {})
+                for name, service in self.compose["services"].items()
+                if name != "redis"
+            )
+        )
 
         command = redis["command"]
         self.assertIn("--appendonly", command)
