@@ -90,6 +90,9 @@ El servicio eos-scaler debe:
 
 ## 9. Seguridad
 - Sandbox para comandos: contenedor sin privilegios y sin red por defecto.
+- Los servicios y agentes controlados por IA nunca tendrán acceso de escritura al socket de Docker.
+- La IA nunca ejecutará comandos directamente en el host o NAS.
+- Toda ejecución se realizará mediante interfaces validadas y, cuando corresponda, en un sandbox aislado.
 - Clasificación de acciones: lectura, escritura, destructiva, privilegiada.
 - Confirmación explícita para borrados, cambios de red y despliegues.
 - Lista blanca de binarios y comandos permitidos.
