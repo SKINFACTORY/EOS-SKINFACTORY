@@ -109,7 +109,7 @@ El servicio eos-scaler debe:
 - Documenta y prueba una restauración completa cada mes.
 - Versiona el repositorio con tags por release.
 - Guarda un docker-compose.yml por versión para poder volver atrás.
-- Nunca uses docker compose down -v en producción.
+- Nunca borres volúmenes persistentes de datos, incluido mediante `docker compose down -v`.
 - Implementa despliegue blue-green con Traefik cuando sea posible.
 
 ## 11. Estructura del repositorio
