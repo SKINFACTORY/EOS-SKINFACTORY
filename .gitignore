@@ -1,0 +1,14 @@
+.DS_Store
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+core/*.egg-info/
+core/**/*.egg-info/
+ui/node_modules/
+ui/.next/
+ui/tsconfig.tsbuildinfo
+ui/next-env.d.ts.tmp

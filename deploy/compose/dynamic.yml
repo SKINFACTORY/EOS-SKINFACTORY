@@ -1,0 +1,22 @@
+http:
+  routers:
+    api:
+      rule: "PathPrefix(`/api`) || Path(`/healthz`) || Path(`/livez`) || Path(`/docs`) || Path(`/openapi.json`)"
+      entryPoints:
+        - web
+      service: eos-api
+      priority: 10
+    ui:
+      rule: "PathPrefix(`/`)"
+      entryPoints:
+        - web
+      service: eos-ui
+  services:
+    eos-api:
+      loadBalancer:
+        servers:
+          - url: "http://api:8000"
+    eos-ui:
+      loadBalancer:
+        servers:
+          - url: "http://ui:3000"
