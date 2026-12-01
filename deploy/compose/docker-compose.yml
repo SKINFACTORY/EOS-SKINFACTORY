@@ -177,12 +177,15 @@ configs:
             entryPoints:
               - web
             service: eos-api
-            priority: 10
+            # Traefik usa la longitud de la regla como prioridad por defecto;
+            # sin un valor alto, la regla catch-all del panel (16) ganaba a la API.
+            priority: 100
           ui:
             rule: "PathPrefix(`/`)"
             entryPoints:
               - web
             service: eos-ui
+            priority: 1
         services:
           eos-api:
             loadBalancer:
