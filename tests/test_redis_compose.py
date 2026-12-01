@@ -13,6 +13,13 @@ def network_names(service: dict) -> set[str]:
     return set(networks)
 
 
+def memory_limit_bytes(service: dict) -> int:
+    limit = str(service["mem_limit"]).lower()
+    if limit.endswith("m"):
+        return int(limit[:-1]) * 1024**2
+    return int(limit)
+
+
 class RedisComposeConfigurationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -101,7 +108,7 @@ class RedisComposeConfigurationTests(unittest.TestCase):
         self.assertEqual(sandbox["user"], "10001:10001")
         self.assertEqual(sandbox["restart"], "unless-stopped")
         self.assertEqual(worker["restart"], "unless-stopped")
-        self.assertEqual(worker["mem_limit"], "384m")
+        self.assertEqual(memory_limit_bytes(worker), 384 * 1024**2)
         self.assertIn("no-new-privileges:true", sandbox["security_opt"])
         self.assertIn("no-new-privileges:true", worker["security_opt"])
         self.assertIn("healthcheck", sandbox)
@@ -136,19 +143,19 @@ class RedisComposeConfigurationTests(unittest.TestCase):
         self.assertEqual(core["restart"], "unless-stopped")
         self.assertIn("healthcheck", core)
         self.assertIn("no-new-privileges:true", core["security_opt"])
-        self.assertEqual(core["mem_limit"], "384m")
+        self.assertEqual(memory_limit_bytes(core), 384 * 1024**2)
         self.assertNotIn("/var/run/docker.sock", json.dumps(core))
 
-        control_plane_limits_mib = sum(
-            int(str(self.compose["services"][name]["mem_limit"]).removesuffix("m"))
+        control_plane_limits_bytes = sum(
+            memory_limit_bytes(self.compose["services"][name])
             for name in ("postgres", "redis", "api", "eos-core", "eos-worker", "ui")
         )
-        self.assertLess(control_plane_limits_mib, 3 * 1024)
-        complete_limits_mib = control_plane_limits_mib + sum(
-            int(str(self.compose["services"][name]["mem_limit"]).removesuffix("m"))
+        self.assertLess(control_plane_limits_bytes, 3_000_000_000)
+        complete_limits_bytes = control_plane_limits_bytes + sum(
+            memory_limit_bytes(self.compose["services"][name])
             for name in ("traefik", "eos-sandbox")
         )
-        self.assertLess(complete_limits_mib, 3 * 1024)
+        self.assertLess(complete_limits_bytes, 3_000_000_000)
         self.assertEqual(
             self.compose["services"]["postgres"]["build"]["dockerfile"],
             "deploy/compose/postgres/Dockerfile",
