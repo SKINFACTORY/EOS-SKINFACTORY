@@ -6,11 +6,15 @@ services:
     command:
       - --configFile=/etc/traefik/traefik.yml
     ports:
-      - "${EOS_BIND_ADDRESS:-127.0.0.1}:8080:8080"
+      - "${EOS_BIND_ADDRESS:-127.0.0.1}:${EOS_HTTP_PORT:-8080}:8080"
     user: "65532:65532"
-    volumes:
-      - ./traefik.yml:/etc/traefik/traefik.yml:ro
-      - ./dynamic.yml:/etc/traefik/dynamic.yml:ro
+    # Configuración embebida para que el stack funcione también desde Portainer,
+    # donde los archivos del repositorio no se pueden montar como bind mounts.
+    configs:
+      - source: traefik_static
+        target: /etc/traefik/traefik.yml
+      - source: traefik_dynamic
+        target: /etc/traefik/dynamic.yml
     depends_on:
       api:
         condition: service_healthy
@@ -146,3 +150,45 @@ services:
 volumes:
   postgres_data:
   ollama_data:
+
+configs:
+  traefik_static:
+    content: |
+      api:
+        dashboard: false
+        insecure: false
+      entryPoints:
+        web:
+          address: ":8080"
+        ping:
+          address: ":8081"
+      providers:
+        file:
+          filename: /etc/traefik/dynamic.yml
+          watch: true
+      ping:
+        entryPoint: ping
+  traefik_dynamic:
+    content: |
+      http:
+        routers:
+          api:
+            rule: "PathPrefix(`/api`) || Path(`/healthz`) || Path(`/livez`) || Path(`/docs`) || Path(`/openapi.json`)"
+            entryPoints:
+              - web
+            service: eos-api
+            priority: 10
+          ui:
+            rule: "PathPrefix(`/`)"
+            entryPoints:
+              - web
+            service: eos-ui
+        services:
+          eos-api:
+            loadBalancer:
+              servers:
+                - url: "http://api:8000"
+          eos-ui:
+            loadBalancer:
+              servers:
+                - url: "http://ui:3000"
