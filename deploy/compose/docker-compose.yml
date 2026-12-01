@@ -3,6 +3,8 @@ name: eos-skinfactory
 services:
   traefik:
     image: traefik:v3.3
+    networks:
+      - backend
     command:
       - --configFile=/etc/traefik/traefik.yml
     ports:
@@ -36,6 +38,8 @@ services:
 
   postgres:
     image: postgres:16-alpine
+    networks:
+      - backend
     environment:
       POSTGRES_DB: eos
       POSTGRES_USER: eos
@@ -56,22 +60,18 @@ services:
 
   redis:
     image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
     command:
-      - redis-server
-      - --appendonly
-      - "yes"
-      - --appendfsync
-      - everysec
-      - --maxmemory
-      - 640mb
-      - --maxmemory-policy
-      - noeviction
+      - sh
+      - -c
+      - 'exec redis-server --appendonly yes --appendfsync everysec --maxmemory 640mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"'
     volumes:
       - redis_data:/data
     networks:
       - redis_internal
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -83,6 +83,8 @@ services:
 
   ollama:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    networks:
+      - backend
     environment:
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}
     volumes:
@@ -101,6 +103,8 @@ services:
 
   ollama-init:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    networks:
+      - backend
     command: ["pull", "${OLLAMA_MODEL:-qwen2.5:1.5b}"]
     depends_on:
       ollama:
@@ -119,8 +123,12 @@ services:
     build:
       context: ../..
       dockerfile: core/Dockerfile
+    networks:
+      - backend
+      - redis_internal
     environment:
       EOS_DATABASE_URL: postgresql+asyncpg://eos:${POSTGRES_PASSWORD:-eos-local-development-only}@postgres:5432/eos
+      EOS_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
       EOS_OLLAMA_BASE_URL: http://ollama:11434
       EOS_OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
       EOS_OLLAMA_TIMEOUT_SECONDS: ${EOS_OLLAMA_TIMEOUT_SECONDS:-180}
@@ -153,6 +161,8 @@ services:
     build:
       context: ../..
       dockerfile: ui/Dockerfile
+    networks:
+      - backend
     depends_on:
       api:
         condition: service_healthy
@@ -180,6 +190,7 @@ volumes:
   ollama_data:
 
 networks:
+  backend:
   redis_internal:
     internal: true
 

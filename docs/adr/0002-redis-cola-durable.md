@@ -21,11 +21,17 @@ en esta etapa.
   `maxmemory-policy noeviction` evita descartar silenciosamente claves de una
   cola; si se agota el presupuesto, las escrituras deben fallar y el futuro
   productor tendrá que tratar ese error.
-- Redis se conecta únicamente a `redis_internal`, una red Compose dedicada con
-  `internal: true`; ningún otro servicio se conecta a ella todavía. Esto evita
-  el acceso de los contenedores de la red predeterminada y el acceso externo.
-  La API y el worker deberán añadirse explícitamente a esta red cuando se
-  implementen sus consumidores.
+- Redis y el servicio Compose actual `api` se conectan a `redis_internal`, una
+  red dedicada con `internal: true`. `api` también se conecta a `backend`, que
+  conserva la comunicación entre Traefik, API, UI, Ollama y Postgres.
+- Traefik, Ollama, UI y Postgres no se conectan a `redis_internal`. El servicio
+  `redis` tampoco se conecta a `backend`. `eos-core` y `eos-worker` no existen
+  todavía como servicios Compose; cuando se incorporen deberán conectarse a
+  ambas redes, pero no se crean placeholders en este entregable.
+- Redis exige autenticación con `requirepass`; la contraseña se toma de la
+  variable `REDIS_PASSWORD`, que se declara obligatoria por Compose y no tiene
+  un valor secreto versionado. La API recibe el mismo secreto como
+  `EOS_REDIS_PASSWORD` para el entregable futuro que consuma Redis.
 - No se exponen puertos del host ni se agrega dependencia a otros servicios
   antes de que exista un consumidor.
 - El servicio solo mide su estado mediante Redis. No se monta el socket Docker

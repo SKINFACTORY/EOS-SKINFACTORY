@@ -45,6 +45,8 @@ jobs:
 
   compose:
     runs-on: ubuntu-latest
+    env:
+      REDIS_PASSWORD: ci-${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet

@@ -29,25 +29,49 @@ class RedisComposeConfigurationTests(unittest.TestCase):
             {"768m", "768mb", str(768 * 1024 * 1024)},
         )
         self.assertNotIn("ports", redis)
-        self.assertIn("redis_internal", redis["networks"])
+        self.assertEqual(redis["networks"], ["redis_internal"])
         self.assertTrue(self.compose["networks"]["redis_internal"]["internal"])
-        self.assertTrue(
-            all(
-                "redis_internal" not in service.get("networks", {})
-                for name, service in self.compose["services"].items()
-                if name != "redis"
-            )
+        self.assertIn("backend", self.compose["networks"])
+
+        api = self.compose["services"]["api"]
+        self.assertEqual(
+            set(api["networks"]),
+            {"backend", "redis_internal"},
         )
 
+        redis_members = {
+            name
+            for name, service in self.compose["services"].items()
+            if "redis_internal" in service.get("networks", {})
+        }
+        self.assertEqual(redis_members, {"redis", "api"})
+
+        backend_members = {
+            name
+            for name, service in self.compose["services"].items()
+            if "backend" in service.get("networks", {})
+        }
+        self.assertEqual(
+            backend_members,
+            {"traefik", "postgres", "ollama", "ollama-init", "api", "ui"},
+        )
+
+        excluded = {"traefik", "ollama", "ollama-init", "ui", "postgres"}
+        for name in excluded:
+            self.assertNotIn(
+                "redis_internal",
+                self.compose["services"][name].get("networks", {}),
+            )
+
         command = redis["command"]
-        self.assertIn("--appendonly", command)
-        self.assertIn("yes", command)
-        self.assertIn("--appendfsync", command)
-        self.assertIn("everysec", command)
-        self.assertIn("--maxmemory", command)
-        self.assertIn("640mb", command)
-        self.assertIn("--maxmemory-policy", command)
-        self.assertIn("noeviction", command)
+        command_text = " ".join(command) if isinstance(command, list) else command
+        self.assertIn("--appendonly yes", command_text)
+        self.assertIn("--appendfsync everysec", command_text)
+        self.assertIn("--maxmemory 640mb", command_text)
+        self.assertIn("--maxmemory-policy noeviction", command_text)
+        self.assertIn("--requirepass", command_text)
+        self.assertIn("REDIS_PASSWORD", json.dumps(redis["environment"]))
+        self.assertIn("EOS_REDIS_PASSWORD", json.dumps(api["environment"]))
 
         self.assertTrue(
             any(
@@ -60,7 +84,7 @@ class RedisComposeConfigurationTests(unittest.TestCase):
         self.assertIn("redis_data", self.compose["volumes"])
         self.assertEqual(
             redis["healthcheck"]["test"],
-            ["CMD", "redis-cli", "ping"],
+            ["CMD-SHELL", 'redis-cli -a "$REDIS_PASSWORD" ping | grep -q PONG'],
         )
         self.assertNotIn("/var/run/docker.sock", json.dumps(redis))
 
