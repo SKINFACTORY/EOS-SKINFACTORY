@@ -7,6 +7,13 @@ from pathlib import Path
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
 
+def network_names(service: dict) -> set[str]:
+    networks = service.get("networks", {})
+    if isinstance(networks, dict):
+        return set(networks)
+    return set(networks)
+
+
 class RedisComposeConfigurationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -29,27 +36,27 @@ class RedisComposeConfigurationTests(unittest.TestCase):
             {"768m", "768mb", str(768 * 1024 * 1024)},
         )
         self.assertNotIn("ports", redis)
-        self.assertEqual(redis["networks"], ["redis_internal"])
+        self.assertEqual(network_names(redis), {"redis_internal"})
         self.assertTrue(self.compose["networks"]["redis_internal"]["internal"])
         self.assertIn("backend", self.compose["networks"])
 
         api = self.compose["services"]["api"]
         self.assertEqual(
-            set(api["networks"]),
+            network_names(api),
             {"backend", "redis_internal"},
         )
 
         redis_members = {
             name
             for name, service in self.compose["services"].items()
-            if "redis_internal" in service.get("networks", {})
+            if "redis_internal" in network_names(service)
         }
         self.assertEqual(redis_members, {"redis", "api"})
 
         backend_members = {
             name
             for name, service in self.compose["services"].items()
-            if "backend" in service.get("networks", {})
+            if "backend" in network_names(service)
         }
         self.assertEqual(
             backend_members,
@@ -60,7 +67,7 @@ class RedisComposeConfigurationTests(unittest.TestCase):
         for name in excluded:
             self.assertNotIn(
                 "redis_internal",
-                self.compose["services"][name].get("networks", {}),
+                network_names(self.compose["services"][name]),
             )
 
         command = redis["command"]
