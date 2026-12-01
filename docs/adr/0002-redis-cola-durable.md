@@ -1,14 +1,13 @@
-# ADR-0002: Redis 7 persistente para la futura cola
+# ADR-0002: Redis 7 persistente para la cola ARQ
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-12-01
 
 ## Contexto
 
-El entregable 2 de la fase 2 incorpora Redis 7 para preparar una cola durable,
-sin introducir todavía ARQ, workers ni consumidores. Redis no se publica en
-puertos del host y no necesita acceso al socket de Docker ni a otros servicios
-en esta etapa.
+El entregable inicial de fase 2 incorpora Redis 7 para una cola durable. El
+worker ARQ consume trabajos desde una red interna aislada. Redis no se publica
+en puertos del host ni necesita acceso al socket de Docker.
 
 ## Decisión
 
@@ -20,34 +19,32 @@ en esta etapa.
 - El contenedor tiene un límite estricto de 192 MiB y Redis limita su dataset
   a 128 MiB.
   `maxmemory-policy noeviction` evita descartar silenciosamente claves de una
-  cola; si se agota el presupuesto, las escrituras deben fallar y el futuro
-  productor tendrá que tratar ese error. El límite deja 64 MiB para la memoria
+  cola; si se agota el presupuesto, las escrituras deben fallar y el productor
+  debe tratar ese error. El límite deja 64 MiB para la memoria
   no contabilizada en `maxmemory`, incluida la sobrecarga del proceso y AOF.
-- Redis y el servicio Compose actual `api` se conectan a `redis_internal`, una
-  red dedicada con `internal: true`. `api` también se conecta a `backend`, que
-  conserva la comunicación entre Traefik, API, UI, Ollama y Postgres.
+- Redis, `api` y `eos-worker` se conectan a `redis_internal`, una red dedicada
+  con `internal: true`. API también se conecta a `backend`; el worker también
+  se conecta a `sandbox_internal` para hablar con el broker validado.
 - Traefik, Ollama, UI y Postgres no se conectan a `redis_internal`. El servicio
-  `redis` tampoco se conecta a `backend`. `eos-core` y `eos-worker` no existen
-  todavía como servicios Compose; cuando se incorporen deberán conectarse a
-  ambas redes, pero no se crean placeholders en este entregable.
+  `redis` tampoco se conecta a `backend`. `eos-core` aún no existe como
+  servicio Compose.
 - Redis exige autenticación con `requirepass`; la contraseña se toma de la
   variable `REDIS_PASSWORD`, que se declara obligatoria por Compose y no tiene
-  un valor secreto versionado. La API recibe el mismo secreto como
-  `EOS_REDIS_PASSWORD` para el entregable futuro que consuma Redis.
-- No se exponen puertos del host ni se agrega dependencia a otros servicios
-  antes de que exista un consumidor.
-- El servicio solo mide su estado mediante Redis. No se monta el socket Docker
-  ni se habilita ejecución de comandos en el host o NAS.
+  un valor secreto versionado. API y worker reciben el secreto como
+  `EOS_REDIS_PASSWORD`.
+- No se exponen puertos del host. API y worker son los únicos consumidores
+  conectados a `redis_internal`.
+- Redis no monta el socket Docker ni habilita ejecución de comandos en host.
 
 ## Consecuencias y límites conocidos
 
-Redis es el único contenedor nuevo en este entregable y su límite estricto de
-192 MiB mantiene su presupuesto incremental por debajo de 3 GiB. Ese tope no
-demuestra el consumo real en reposo: no se dispone de una medición reproducible
-para este cambio. El presupuesto total del plano de control deberá verificarse
-con mediciones de la instalación completa, en el hardware y carga
-representativos, antes de afirmar cumplimiento.
+Los límites máximos de los servicios del plano de control suman 2240 MiB
+(2.19 GiB): Traefik 128, PostgreSQL 512, Redis 192, API 512, UI 512,
+`eos-worker` 256 y `eos-sandbox` 128 MiB. Ollama tiene un límite separado de
+2048 MiB. Son límites, no consumo medido; el presupuesto total debe verificarse
+con mediciones en el NAS bajo carga representativa antes de afirmar el
+cumplimiento de 3 GiB en reposo.
 
 La prueba del CI valida la configuración renderizada por Docker Compose y no
-arranca contenedores ni modifica volúmenes. Redis queda aislado hasta que un
-entregable posterior conecte explícitamente los componentes autorizados.
+arranca contenedores ni modifica volúmenes. Redis se limita a API y worker; el
+broker de sandbox no tiene conexión a esa red.

@@ -24,7 +24,7 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: ruff check .
       - run: ruff format --check .
-      - run: mypy src/eos_api
+      - run: mypy src/eos_api src/eos_worker
       - run: pytest
 
   ui:
@@ -51,4 +51,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet
       - run: python3 -m unittest discover -s tests -p 'test_*.py'
-      - run: docker compose build api ui
+      - run: docker compose build api eos-worker eos-sandbox ui

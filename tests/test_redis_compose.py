@@ -3,7 +3,6 @@ import subprocess
 import unittest
 from pathlib import Path
 
-
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -53,7 +52,7 @@ class RedisComposeConfigurationTests(unittest.TestCase):
             for name, service in self.compose["services"].items()
             if "redis_internal" in network_names(service)
         }
-        self.assertEqual(redis_members, {"redis", "api"})
+        self.assertEqual(redis_members, {"redis", "api", "eos-worker"})
 
         backend_members = {
             name
@@ -81,6 +80,29 @@ class RedisComposeConfigurationTests(unittest.TestCase):
         self.assertIn("--requirepass", command_text)
         self.assertIn("REDIS_PASSWORD", json.dumps(redis["environment"]))
         self.assertIn("EOS_REDIS_PASSWORD", json.dumps(api["environment"]))
+
+        worker = self.compose["services"]["eos-worker"]
+        sandbox = self.compose["services"]["eos-sandbox"]
+        self.assertEqual(network_names(worker), {"redis_internal", "sandbox_internal"})
+        self.assertEqual(network_names(sandbox), {"sandbox_internal"})
+        self.assertNotIn("/var/run/docker.sock", json.dumps(worker))
+        self.assertIn("/var/run/docker.sock", json.dumps(sandbox))
+        self.assertEqual(sandbox["user"], "10001:10001")
+        self.assertEqual(sandbox["restart"], "unless-stopped")
+        self.assertEqual(worker["restart"], "unless-stopped")
+        self.assertIn("no-new-privileges:true", sandbox["security_opt"])
+        self.assertIn("no-new-privileges:true", worker["security_opt"])
+        self.assertIn("healthcheck", sandbox)
+        self.assertIn("healthcheck", worker)
+        self.assertTrue(
+            any(
+                volume.get("type") == "volume"
+                and volume.get("source") == "worker_audit_data"
+                for volume in sandbox["volumes"]
+            )
+        )
+        self.assertIn("worker_audit_data", self.compose["volumes"])
+        self.assertIn("workspace_data", self.compose["volumes"])
 
         self.assertTrue(
             any(
