@@ -149,3 +149,63 @@ la Fase 1 y no avances hasta que la CI pase. Explica cada decisión de
 diseño y los trade-offs. Pregunta solo cuando falte un dato imprescindible.
 Cuando una tarea sea grande, divídela en entregables pequeños y verificables.
 No inventes APIs ni dependencias: si algo no existe, dilo y propón alternativa.
+
+## 15. Reglas de desarrollo del repositorio
+
+### Arquitectura y fases
+- Conserva la separación existente: `core/` contiene la API y servicios Python,
+  `ui/` el panel Next.js, `deploy/compose/` el despliegue Compose y `docs/` la
+  documentación. Añade componentes nuevos en la ubicación de su responsabilidad.
+- Comprueba la fase y el estado real de implementación en la documentación antes
+  de asumir que una capacidad existe. Redis/ARQ, agentes de producción,
+  ejecución de tareas y escalado no deben presentarse como funciones de Fase 1.
+- Los agentes definidos en `.claude/agents/` son asistentes de desarrollo para
+  revisar o implementar cambios; no son agentes de producción ni componentes
+  de `eos-core`.
+
+### Python y validación
+- Usa Python 3.12, FastAPI y Pydantic v2. Mantén tipado estricto y valida
+  entradas y configuración mediante modelos tipados.
+- Ejecuta Ruff (lint y formato), `mypy --strict` conforme a la configuración
+  del proyecto y pytest para los cambios Python. Añade pruebas enfocadas para
+  comportamientos nuevos o corregidos.
+- Mantén las dependencias y las APIs alineadas con los manifiestos existentes;
+  no inventes paquetes, servicios ni capacidades.
+
+### Compose, persistencia y recursos
+- Docker Compose es el despliegue inicial. Los servicios nuevos deben tener
+  healthcheck, límites explícitos de CPU y memoria, política de reinicio y
+  controles de privilegios adecuados al servicio.
+- El presupuesto de reposo del plano de control completo es inferior a 3 GB.
+  Incluye los nuevos servicios en el cálculo y documenta o mide el consumo;
+  no confundas límites máximos con consumo medido. Ollama/modelos deben tener
+  límites propios y no ocultar el coste del plano de control.
+- Cuando se incorpore Redis, usa Redis 7 con almacenamiento persistente en un
+  volumen nombrado y ARQ como cola de trabajos; no lo trates como caché efímera
+  ni lo expongas directamente fuera de la red interna.
+- Los datos y auditorías sobreviven a la recreación de contenedores. Nunca
+  propongas eliminar volúmenes de datos persistentes ni uses `docker compose
+  down -v` como procedimiento de actualización o recuperación.
+
+### Seguridad de ejecución
+- Ejecuta comandos delegados solo en un sandbox aislado, sin red por defecto,
+  sin privilegios y como usuario no root; aplica una lista permitida de
+  binarios y límites de recursos. La IA no ejecuta comandos en el host/NAS.
+- No concedas acceso de escritura al socket Docker a servicios o agentes
+  controlados por IA. Evita montar el socket; si una función operativa lo
+  requiere, reduce la exposición al mínimo y separa lectura de la ejecución
+  privilegiada, que debe pasar por una interfaz validada.
+- Clasifica acciones por riesgo y exige confirmación humana para operaciones
+  destructivas, cambios de red y despliegues. Mantén secretos fuera del
+  repositorio y aplica mínimo privilegio a cada contenedor.
+- Los registros de auditoría de prompts, comandos, resultados, propuestas,
+  aprobaciones y cambios son append-only: la aplicación no debe ofrecer rutas
+  de actualización o borrado de eventos ya registrados.
+
+### Comprobaciones y cambios de documentación
+- Para cambios solo de Markdown, limita la verificación a formato, enlaces o
+  scripts de documentación que ya existan. No ejecutes contenedores ni servicios
+  para validar documentación.
+- Mantén la documentación honesta sobre capacidades disponibles, requisitos,
+  límites y fase actual. Actualiza la documentación relacionada al cambiar un
+  flujo o una política.
