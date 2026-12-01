@@ -1,1 +1,1 @@
-# EOs skin FACTORY 
+EOS SKINFACTORY 
