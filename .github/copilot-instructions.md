@@ -90,6 +90,9 @@ El servicio eos-scaler debe:
 
 ## 9. Seguridad
 - Sandbox para comandos: contenedor sin privilegios y sin red por defecto.
+- Los servicios y agentes controlados por IA nunca tendrán acceso de escritura al socket de Docker.
+- La IA nunca ejecutará comandos directamente en el host o NAS.
+- Toda ejecución se realizará mediante interfaces validadas y, cuando corresponda, en un sandbox aislado.
 - Clasificación de acciones: lectura, escritura, destructiva, privilegiada.
 - Confirmación explícita para borrados, cambios de red y despliegues.
 - Lista blanca de binarios y comandos permitidos.
@@ -106,7 +109,7 @@ El servicio eos-scaler debe:
 - Documenta y prueba una restauración completa cada mes.
 - Versiona el repositorio con tags por release.
 - Guarda un docker-compose.yml por versión para poder volver atrás.
-- Nunca uses docker compose down -v en producción.
+- Nunca borres volúmenes persistentes de datos, incluido mediante `docker compose down -v`.
 - Implementa despliegue blue-green con Traefik cuando sea posible.
 
 ## 11. Estructura del repositorio
