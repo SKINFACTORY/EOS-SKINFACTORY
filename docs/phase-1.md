@@ -16,9 +16,36 @@ fases posteriores; no se presentan aquí como capacidades ya implementadas.
 Requisitos: Docker Engine con el complemento Compose v2.20 o posterior y conexión a Internet
 para descargar imágenes y el modelo inicial.
 
+Las migraciones de base de datos son un paso operativo explícito; no se ejecutan
+al arrancar el contenedor de la API. Para una base nueva, prepara el esquema
+antes de iniciar el resto del sistema:
+
+Antes de migrar una base real, genera un `pg_dump` y verifica que puede leerse
+y restaurarse en una instancia aislada. Detén los escritores hasta terminar la
+migración y comprobar el servicio.
+
 ```sh
+docker compose build api
+docker compose up -d postgres
+docker compose run --rm --no-deps api alembic upgrade head
 docker compose up -d --build
 ```
+
+Si una base existente ya tiene las tablas pero no `alembic_version`, no ejecutes
+`alembic upgrade head` a ciegas. Primero crea y verifica un `pg_dump`, detén los
+escritores y ejecuta el adoptador, que solo marca la revisión si comprueba que
+el esquema coincide íntegramente:
+
+```sh
+docker compose run --rm --no-deps api eos-adopt-schema
+docker compose run --rm --no-deps api alembic upgrade head
+docker compose up -d --build
+```
+
+Si el adoptador informa una diferencia, detente: no intenta arreglar el esquema.
+Investiga la diferencia y prepara una migración de reparación revisada. Ver
+`docs/adr/0001-adopcion-de-migraciones-alembic.md` para el procedimiento seguro
+de backup y adopción. No borres volúmenes durante una actualización.
 
 La primera ejecución descarga `qwen2.5:1.5b` y puede tardar según la conexión.
 La interfaz queda en <http://localhost:8080>; la API y su documentación están
@@ -51,7 +78,8 @@ instalaciones que no admitan `include`.
   almacena pares de mensajes solo cuando el modelo responde correctamente.
 - El historial conserva cada mensaje y envía al modelo hasta los últimos 20
   mensajes (configurable con `EOS_CHAT_CONTEXT_MESSAGES`).
-- Las migraciones Alembic se ejecutan antes de iniciar Uvicorn. PostgreSQL y los
+- Las migraciones Alembic se ejecutan explícitamente antes de iniciar la nueva
+  versión de la API; el contenedor no migra al arrancar. PostgreSQL y los
   modelos de Ollama viven en volúmenes nombrados.
 - Los límites Compose reservan hasta 1.63 GiB combinados para el plano API/UI,
   Traefik y PostgreSQL. Ollama dispone de un límite separado de 2 GiB para el
@@ -92,5 +120,11 @@ repositorio y puede desplegarse desde Portainer como stack de repositorio Git:
    referencia `refs/heads/main` y ruta `deploy/compose/docker-compose.yml`.
 2. Variables de entorno: `POSTGRES_PASSWORD` (hexadecimal aleatoria),
    `EOS_BIND_ADDRESS` y `EOS_HTTP_PORT` si 8080 está ocupado.
-3. Desplegar. La primera vez se construyen las imágenes `api` y `ui` y se
-   descarga el modelo de Ollama, por lo que tarda varios minutos.
+3. Antes de actualizar una base real, genera y verifica un `pg_dump` y detén
+   temporalmente los escritores. Ejecuta el paso explícito de migración o
+   adopción usando el contexto de la pila existente y su misma base de datos;
+   no crees otro proyecto Compose ni marques una base sin pasar la validación
+   de `eos-adopt-schema`.
+4. Despliega la pila después de que la operación termine correctamente. La
+   primera vez se construyen las imágenes `api` y `ui` y se descarga el modelo
+   de Ollama, por lo que tarda varios minutos.

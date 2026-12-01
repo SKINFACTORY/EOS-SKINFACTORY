@@ -17,6 +17,9 @@ dependencies = [
     "uvicorn[standard]>=0.34,<1",
 ]
 
+[project.scripts]
+eos-adopt-schema = "eos_api.schema_adoption:main"
+
 [project.optional-dependencies]
 dev = [
     "aiosqlite>=0.20,<1",
