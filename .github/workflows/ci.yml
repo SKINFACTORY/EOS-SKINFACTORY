@@ -45,7 +45,10 @@ jobs:
 
   compose:
     runs-on: ubuntu-latest
+    env:
+      REDIS_PASSWORD: ci-${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet
+      - run: python3 -m unittest discover -s tests -p 'test_*.py'
       - run: docker compose build api ui
