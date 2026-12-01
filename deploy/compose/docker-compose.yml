@@ -37,13 +37,16 @@ services:
       - ALL
 
   postgres:
-    image: postgres:16-alpine
+    build:
+      context: ../..
+      dockerfile: deploy/compose/postgres/Dockerfile
     networks:
       - backend
     environment:
       POSTGRES_DB: eos
       POSTGRES_USER: eos
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eos-local-development-only}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      EOS_APP_PASSWORD: ${EOS_APP_PASSWORD:?EOS_APP_PASSWORD must be set}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -77,6 +80,7 @@ services:
       retries: 5
       start_period: 10s
     mem_limit: 192m
+    cpus: 0.25
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -120,7 +124,7 @@ services:
       - ALL
 
   eos-sandbox:
-    image: eos-sandbox:local
+    image: ${EOS_SANDBOX_IMAGE:-eos-sandbox:local}
     build:
       context: ../..
       dockerfile: core/Dockerfile
@@ -135,7 +139,7 @@ services:
     group_add:
       - "${EOS_DOCKER_GID:-0}"
     environment:
-      EOS_SANDBOX_IMAGE: eos-sandbox:local
+      EOS_SANDBOX_IMAGE: ${EOS_SANDBOX_IMAGE:-eos-sandbox:local}
       EOS_SANDBOX_WORKSPACE_VOLUME: ${COMPOSE_PROJECT_NAME:-eos-skinfactory}_workspace_data
       EOS_AUDIT_PATH: /var/lib/eos/audit/events.jsonl
     volumes:
@@ -165,7 +169,7 @@ services:
       - ALL
 
   eos-worker:
-    image: eos-sandbox:local
+    image: ${EOS_SANDBOX_IMAGE:-eos-sandbox:local}
     build:
       context: ../..
       dockerfile: core/Dockerfile
@@ -175,12 +179,22 @@ services:
       EOS_REDIS_PORT: 6379
       EOS_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
       EOS_SANDBOX_URL: http://eos-sandbox:9000
+      EOS_DATABASE_URL: postgresql+asyncpg://eos_app:${EOS_APP_PASSWORD:?EOS_APP_PASSWORD must be set}@postgres:5432/eos
+      EOS_LLM_PROVIDER: ${EOS_LLM_PROVIDER:-ollama}
+      EOS_LLM_MODEL: ${EOS_LLM_MODEL:-qwen2.5:1.5b}
+      EOS_LLM_BASE_URL: ${EOS_LLM_BASE_URL:-http://ollama:11434}
+      EOS_LLM_API_KEY: ${EOS_LLM_API_KEY:-}
     networks:
+      - backend
       - redis_internal
       - sandbox_internal
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
+      ollama-init:
+        condition: service_completed_successfully
       eos-sandbox:
         condition: service_healthy
     healthcheck:
@@ -189,7 +203,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
-    mem_limit: 256m
+    mem_limit: 384m
     cpus: 0.5
     restart: unless-stopped
     security_opt:
@@ -203,10 +217,8 @@ services:
       dockerfile: core/Dockerfile
     networks:
       - backend
-      - redis_internal
     environment:
-      EOS_DATABASE_URL: postgresql+asyncpg://eos:${POSTGRES_PASSWORD:-eos-local-development-only}@postgres:5432/eos
-      EOS_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+      EOS_DATABASE_URL: postgresql+asyncpg://eos_app:${EOS_APP_PASSWORD:?EOS_APP_PASSWORD must be set}@postgres:5432/eos
       EOS_OLLAMA_BASE_URL: http://ollama:11434
       EOS_OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
       EOS_OLLAMA_TIMEOUT_SECONDS: ${EOS_OLLAMA_TIMEOUT_SECONDS:-180}
@@ -229,6 +241,58 @@ services:
       start_period: 30s
     mem_limit: 512m
     cpus: 1.0
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  eos-core:
+    image: ${EOS_SANDBOX_IMAGE:-eos-sandbox:local}
+    build:
+      context: ../..
+      dockerfile: core/Dockerfile
+    command:
+      - uvicorn
+      - eos_core.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8001"
+    environment:
+      EOS_DATABASE_URL: postgresql+asyncpg://eos_app:${EOS_APP_PASSWORD:?EOS_APP_PASSWORD must be set}@postgres:5432/eos
+      EOS_REDIS_HOST: redis
+      EOS_REDIS_PORT: 6379
+      EOS_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+      EOS_APPROVAL_TOKEN: ${EOS_APPROVAL_TOKEN:?EOS_APPROVAL_TOKEN must be set}
+      EOS_LLM_PROVIDER: ${EOS_LLM_PROVIDER:-ollama}
+      EOS_LLM_MODEL: ${EOS_LLM_MODEL:-qwen2.5:1.5b}
+      EOS_LLM_BASE_URL: ${EOS_LLM_BASE_URL:-http://ollama:11434}
+      EOS_LLM_API_KEY: ${EOS_LLM_API_KEY:-}
+    networks:
+      - backend
+      - redis_internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ollama-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/healthz')",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: 384m
+    cpus: 0.5
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -297,6 +361,12 @@ configs:
     content: |
       http:
         routers:
+          actions:
+            rule: "PathPrefix(`/api/actions`)"
+            entryPoints:
+              - web
+            service: eos-core
+            priority: 200
           api:
             rule: "PathPrefix(`/api`) || Path(`/healthz`) || Path(`/livez`) || Path(`/docs`) || Path(`/openapi.json`)"
             entryPoints:
@@ -316,6 +386,10 @@ configs:
             loadBalancer:
               servers:
                 - url: "http://api:8000"
+          eos-core:
+            loadBalancer:
+              servers:
+                - url: "http://eos-core:8001"
           eos-ui:
             loadBalancer:
               servers:

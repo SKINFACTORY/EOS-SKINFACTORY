@@ -3,6 +3,7 @@ from typing import Any
 import httpx
 from arq.connections import RedisSettings
 
+from eos_core.worker import process_action, shutdown, startup
 from eos_worker.commands import CommandRequest, resolve_command
 from eos_worker.settings import get_worker_settings
 
@@ -33,7 +34,9 @@ async def execute_command(
 
 
 class WorkerSettings:
-    functions = [execute_command]
+    functions = [process_action]
+    on_startup = startup
+    on_shutdown = shutdown
     queue_name = "eos:jobs"
     keep_result = 0
     keep_result_forever = False

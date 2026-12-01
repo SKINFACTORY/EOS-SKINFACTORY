@@ -15,7 +15,10 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-config.set_main_option("sqlalchemy.url", Settings().database_url)
+settings = Settings()
+config.set_main_option(
+    "sqlalchemy.url", settings.migration_database_url or settings.database_url
+)
 target_metadata = Base.metadata
 
 

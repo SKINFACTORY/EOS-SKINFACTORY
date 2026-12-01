@@ -20,6 +20,7 @@ def run_command(
 ) -> subprocess.CompletedProcess[str]:
     environment = os.environ.copy()
     environment["EOS_DATABASE_URL"] = database_url
+    environment["EOS_MIGRATION_DATABASE_URL"] = database_url
     environment["PYTHONPATH"] = os.pathsep.join(
         [str(CORE_DIR / "src"), environment.get("PYTHONPATH", "")]
     )
@@ -148,7 +149,7 @@ def test_existing_schema_can_be_stamped_without_losing_data(
         ).scalar_one()
 
     assert message.content == "Conservar este mensaje"
-    assert revision == "0001"
+    assert revision == "0002"
 
 
 def test_schema_adoption_refuses_partial_or_mismatched_schema(
