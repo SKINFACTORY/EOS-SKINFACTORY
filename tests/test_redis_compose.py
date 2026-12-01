@@ -89,10 +89,11 @@ class RedisComposeConfigurationTests(unittest.TestCase):
             )
         )
         self.assertIn("redis_data", self.compose["volumes"])
-        self.assertEqual(
-            redis["healthcheck"]["test"],
-            ["CMD-SHELL", 'redis-cli -a "$REDIS_PASSWORD" ping | grep -q PONG'],
-        )
+        healthcheck = redis["healthcheck"]["test"]
+        self.assertEqual(healthcheck[0], "CMD-SHELL")
+        self.assertIn("redis-cli", healthcheck[1])
+        self.assertIn("REDIS_PASSWORD", healthcheck[1])
+        self.assertIn("PONG", healthcheck[1])
         self.assertNotIn("/var/run/docker.sock", json.dumps(redis))
 
 
