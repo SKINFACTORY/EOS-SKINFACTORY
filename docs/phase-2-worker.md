@@ -1,4 +1,8 @@
-# Fase 2: cola ARQ y ejecución aislada
+# Fase 2: base de cola ARQ y ejecución aislada
+
+Este documento describe el primer entregable del worker. El flujo integrado de
+planificación, aprobaciones, migraciones y auditoría PostgreSQL está en
+[`phase-2.md`](phase-2.md); esa guía es la referencia actual de Fase 2.
 
 ## Alcance de este entregable
 
@@ -16,29 +20,23 @@ archivo vacío o crear un directorio. No se usa un shell ni se aceptan rutas
 absolutas o traversal.
 
 `DELETE_FILE` se clasifica como `DESTRUCTIVE` y `RUN_AS_ROOT` como `PRIVILEGED`,
-pero ambas se rechazan. Este entregable no incorpora una API de confirmación
-humana ni un productor de trabajos en la API/UI; la cola solo se puede usar
-desde componentes internos que se conecten a Redis.
+pero ambas se rechazan y no se encolan. El flujo actualizado añade confirmación
+humana para `WRITE`; la confirmación no habilita operaciones destructivas o
+privilegiadas.
 
 ## Persistencia y auditoría
 
 Redis conserva la cola en `redis_data`; los archivos de trabajo se conservan
 en `workspace_data` y los eventos JSON Lines se agregan en
-`worker_audit_data`. La aplicación solo añade eventos y no ofrece operaciones
-de actualización o borrado. Esto es append-only a nivel de aplicación, no una
-garantía WORM contra un administrador con acceso al volumen o al daemon Docker.
-Cada ejecución registra inicio, resultado, código de salida, argumentos y hash
-del resultado; no persiste el contenido leído por el comando.
+`worker_audit_data`. El servicio broker no escribe esos datos en PostgreSQL.
+El registro `audit_logs` en PostgreSQL y su modelo de permisos se detallan en
+`phase-2.md`.
 
 ARQ tiene `keep_result=0`, `keep_result_forever=False` y `log_results=False`:
 no crea resultados consultables en Redis ni registra el valor devuelto por el
-job. Redis AOF solo conserva los mensajes y metadatos de cola configurados por
-Redis, no el contenido de `Job.result()`. No existe aún un productor que
-necesite recuperar `Job.result()`. Tampoco existe la tabla PostgreSQL
-`audit_logs` en el esquema actual; por tanto, el resultado definitivo no se
-persiste en PostgreSQL en este entregable. Antes de añadir un consumidor que
-necesite conservarlo, deberá implementarse y probarse esa persistencia en una
-migración PostgreSQL; no se debe reactivar la retención en Redis como sustituto.
+job. Redis AOF conserva mensajes y metadatos de cola configurados, nunca el
+contenido de `Job.result()`. El consumidor actualizado encola un UUID y persiste
+estado y metadatos hash en PostgreSQL sin guardar el contenido del archivo.
 
 Los límites máximos configurados para Traefik, PostgreSQL, Redis, API, UI,
 worker y broker suman 2240 MiB (2.19 GiB), sin contar Ollama, cuyo máximo

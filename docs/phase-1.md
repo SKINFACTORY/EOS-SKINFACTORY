@@ -53,10 +53,13 @@ disponibles en `/docs`. Los datos sobreviven a la recreación de contenedores en
 los volúmenes `postgres_data` y `ollama_data`. No elimines esos volúmenes para
 actualizar la aplicación.
 
-Para ajustar el despliegue, copia `deploy/compose/.env.example` a
-`deploy/compose/.env` y cambia `POSTGRES_PASSWORD` por una contraseña aleatoria
-hexadecimal antes de publicar el servicio; así se evitan caracteres que requieran
-escape en la URL de conexión.
+Para el Compose actual, copia `deploy/compose/.env.example` a `.env` en la raíz
+del repositorio y reemplaza los valores de ejemplo por secretos aleatorios
+distintos. PostgreSQL runtime, Redis y las aprobaciones humanas de Fase 2
+requieren `EOS_APP_PASSWORD`, `REDIS_PASSWORD` y `EOS_APPROVAL_TOKEN`, además
+de `POSTGRES_PASSWORD`. Usa contraseñas PostgreSQL hexadecimales para evitar
+escape de URL. El procedimiento de roles y migraciones está en
+[`phase-2.md`](phase-2.md); no compartas ni confirmes `.env`.
 El puerto se limita a loopback por defecto; la fase 1 no implementa autenticación,
 por lo que no se debe cambiar `EOS_BIND_ADDRESS` para exponerlo a una red no
 confiable.

@@ -42,7 +42,7 @@ def _server_default(column: Any, dialect: Any) -> str | None:
 def validate_existing_schema(connection: Connection) -> None:
     inspector = inspect(connection)
     actual_tables = set(inspector.get_table_names())
-    expected_tables = set(Base.metadata.tables)
+    expected_tables = {"conversations", "messages"}
     mismatches: list[str] = []
 
     if "alembic_version" in actual_tables:

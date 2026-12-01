@@ -1,11 +1,16 @@
 from __future__ import annotations
 
 from datetime import datetime
+from enum import StrEnum
 from uuid import UUID, uuid4
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    JSON,
+    CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -18,6 +23,21 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 class Base(DeclarativeBase):
     pass
+
+
+class ActionStatus(StrEnum):
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    EXECUTED = "EXECUTED"
+    FAILED = "FAILED"
+
+
+class ActionRisk(StrEnum):
+    READ = "READ"
+    WRITE = "WRITE"
+    DESTRUCTIVE = "DESTRUCTIVE"
+    PRIVILEGED = "PRIVILEGED"
 
 
 class Conversation(Base):
@@ -56,3 +76,68 @@ class Message(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
+
+
+class ActionRequestRecord(Base):
+    __tablename__ = "action_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('PENDING_APPROVAL', 'APPROVED', 'REJECTED', "
+            "'EXECUTED', 'FAILED')",
+            name="ck_action_requests_status",
+        ),
+        CheckConstraint(
+            "risk_class IN ('READ', 'WRITE', 'DESTRUCTIVE', 'PRIVILEGED')",
+            name="ck_action_requests_risk_class",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    command: Mapped[str] = mapped_column(String(32), nullable=False)
+    arguments: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    risk_class: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    approved_by: Mapped[str | None] = mapped_column(String(128))
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    action_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("action_requests.id"), nullable=False
+    )
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor: Mapped[str] = mapped_column(String(128), nullable=False)
+    details: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class SemanticMemory(Base):
+    __tablename__ = "semantic_memories"
+    __table_args__ = (Index("ix_semantic_memories_project_key", "project_key"),)
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    memory_kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    project_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(
+        Vector(768).with_variant(JSON, "sqlite"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
