@@ -11,7 +11,9 @@ COPY core/alembic ./alembic
 RUN pip install --no-cache-dir .
 
 RUN groupadd --system --gid 10001 eos \
-    && useradd --system --uid 10001 --gid eos --no-create-home eos
+    && useradd --system --uid 10001 --gid eos --no-create-home eos \
+    && mkdir -p /workspace /var/lib/eos/audit \
+    && chown -R eos:eos /workspace /var/lib/eos
 USER eos
 
 EXPOSE 8000

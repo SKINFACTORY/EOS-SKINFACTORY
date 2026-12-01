@@ -119,6 +119,84 @@ services:
     cap_drop:
       - ALL
 
+  eos-sandbox:
+    image: eos-sandbox:local
+    build:
+      context: ../..
+      dockerfile: core/Dockerfile
+    command:
+      - uvicorn
+      - eos_worker.sandbox:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "9000"
+    user: "10001:10001"
+    group_add:
+      - "${EOS_DOCKER_GID:-0}"
+    environment:
+      EOS_SANDBOX_IMAGE: eos-sandbox:local
+      EOS_SANDBOX_WORKSPACE_VOLUME: ${COMPOSE_PROJECT_NAME:-eos-skinfactory}_workspace_data
+      EOS_AUDIT_PATH: /var/lib/eos/audit/events.jsonl
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - worker_audit_data:/var/lib/eos/audit
+      - workspace_data:/workspace:ro
+    networks:
+      - sandbox_internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/healthz')",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    mem_limit: 128m
+    cpus: 0.5
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  eos-worker:
+    image: eos-sandbox:local
+    build:
+      context: ../..
+      dockerfile: core/Dockerfile
+    command: ["arq", "eos_worker.worker.WorkerSettings"]
+    environment:
+      EOS_REDIS_HOST: redis
+      EOS_REDIS_PORT: 6379
+      EOS_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+      EOS_SANDBOX_URL: http://eos-sandbox:9000
+    networks:
+      - redis_internal
+      - sandbox_internal
+    depends_on:
+      redis:
+        condition: service_healthy
+      eos-sandbox:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    mem_limit: 256m
+    cpus: 0.5
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
   api:
     build:
       context: ../..
@@ -188,10 +266,14 @@ volumes:
   postgres_data:
   redis_data:
   ollama_data:
+  worker_audit_data:
+  workspace_data:
 
 networks:
   backend:
   redis_internal:
+    internal: true
+  sandbox_internal:
     internal: true
 
 configs:
