@@ -35,6 +35,9 @@ async def execute_command(
 class WorkerSettings:
     functions = [execute_command]
     queue_name = "eos:jobs"
+    keep_result = 0
+    keep_result_forever = False
+    log_results = False
     _settings = get_worker_settings()
     redis_settings = RedisSettings(
         host=_settings.redis_host,

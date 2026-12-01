@@ -30,6 +30,16 @@ garantía WORM contra un administrador con acceso al volumen o al daemon Docker.
 Cada ejecución registra inicio, resultado, código de salida, argumentos y hash
 del resultado; no persiste el contenido leído por el comando.
 
+ARQ tiene `keep_result=0`, `keep_result_forever=False` y `log_results=False`:
+no crea resultados consultables en Redis ni registra el valor devuelto por el
+job. Redis AOF solo conserva los mensajes y metadatos de cola configurados por
+Redis, no el contenido de `Job.result()`. No existe aún un productor que
+necesite recuperar `Job.result()`. Tampoco existe la tabla PostgreSQL
+`audit_logs` en el esquema actual; por tanto, el resultado definitivo no se
+persiste en PostgreSQL en este entregable. Antes de añadir un consumidor que
+necesite conservarlo, deberá implementarse y probarse esa persistencia en una
+migración PostgreSQL; no se debe reactivar la retención en Redis como sustituto.
+
 Los límites máximos configurados para Traefik, PostgreSQL, Redis, API, UI,
 worker y broker suman 2240 MiB (2.19 GiB), sin contar Ollama, cuyo máximo
 separado es 2048 MiB. Son límites configurados, no memoria en reposo medida.

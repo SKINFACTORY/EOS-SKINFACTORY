@@ -1,8 +1,14 @@
+from __future__ import annotations
+
+import importlib
 import json
+import logging
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from arq.worker import Worker
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from requests.exceptions import ReadTimeout
@@ -199,7 +205,12 @@ def test_nonzero_exit_is_audited_as_failed(
             sandbox_workspace_volume="workspace",
         ),
     )
-    monkeypatch.setattr(sandbox, "_run_container", lambda *_args: (2, b"missing"))
+    sensitive_output = b"SENSITIVE_CONTENT_SHOULD_NOT_APPEAR"
+    monkeypatch.setattr(
+        sandbox,
+        "_run_container",
+        lambda *_args: (2, sensitive_output),
+    )
 
     response = TestClient(sandbox.create_app()).post(
         "/run",
@@ -211,6 +222,7 @@ def test_nonzero_exit_is_audited_as_failed(
     events = [json.loads(line) for line in audit_path.read_text().splitlines()]
     assert [event["outcome"] for event in events] == ["started", "failed"]
     assert events[0]["execution_id"] == events[1]["execution_id"]
+    assert sensitive_output.decode() not in audit_path.read_text()
 
 
 def test_docker_transport_failure_is_audited_and_returned_as_502(
@@ -239,3 +251,94 @@ def test_docker_transport_failure_is_audited_and_returned_as_502(
     assert response.status_code == 502
     events = [json.loads(line) for line in audit_path.read_text().splitlines()]
     assert [event["outcome"] for event in events] == ["started", "failed"]
+
+
+@pytest.mark.asyncio
+async def test_sensitive_job_result_is_not_logged_or_stored_in_redis(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("EOS_REDIS_PASSWORD", "test-only-password")
+    worker_settings = importlib.import_module("eos_worker.worker").WorkerSettings
+    sensitive_content = "sensitive file contents"
+    redis_operations: list[tuple[object, ...]] = []
+    now_ms = int(time.time() * 1000)
+
+    class FakePipeline:
+        def __init__(self, *, first: bool) -> None:
+            self.first = first
+
+        async def __aenter__(self) -> FakePipeline:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            return None
+
+        def get(self, key: str) -> FakePipeline:
+            redis_operations.append(("get", key))
+            return self
+
+        def incr(self, key: str) -> FakePipeline:
+            redis_operations.append(("incr", key))
+            return self
+
+        def expire(self, key: str, seconds: int) -> FakePipeline:
+            redis_operations.append(("expire", key, seconds))
+            return self
+
+        def zrem(self, key: str, member: str) -> FakePipeline:
+            redis_operations.append(("zrem", key, member))
+            return self
+
+        def delete(self, *keys: str) -> FakePipeline:
+            redis_operations.append(("delete", *keys))
+            return self
+
+        def set(self, key: str, value: bytes, *, px: int | None = None) -> FakePipeline:
+            redis_operations.append(("set", key, value, px))
+            return self
+
+        async def execute(self) -> list[object]:
+            if self.first:
+                return [b"queued job", 1, 1]
+            return []
+
+    class FakeRedis:
+        pipeline_count = 0
+
+        def pipeline(self, *, transaction: bool) -> FakePipeline:
+            assert transaction
+            self.pipeline_count += 1
+            return FakePipeline(first=self.pipeline_count == 1)
+
+    async def read_sensitive_file(_context: dict[str, object]) -> str:
+        return sensitive_content
+
+    monkeypatch.setattr(
+        "arq.worker.deserialize_job_raw",
+        lambda *_args, **_kwargs: (
+            "read_sensitive_file",
+            (),
+            {},
+            None,
+            now_ms,
+        ),
+    )
+    worker = Worker(
+        [read_sensitive_file],
+        queue_name=worker_settings.queue_name,
+        redis_pool=FakeRedis(),
+        keep_result=worker_settings.keep_result,
+        keep_result_forever=worker_settings.keep_result_forever,
+        log_results=worker_settings.log_results,
+        handle_signals=False,
+    )
+
+    with caplog.at_level(logging.INFO):
+        await worker.run_job("sensitive-job", now_ms)
+
+    assert worker.keep_result_s == 0
+    assert worker.keep_result_forever is False
+    assert worker.log_results is False
+    assert not any(operation[0] == "set" for operation in redis_operations)
+    assert sensitive_content not in caplog.text
