@@ -81,3 +81,16 @@ npm run build
 Las pruebas de API usan SQLite temporal y un transporte simulado de Ollama; no
 descargan modelos ni requieren Docker. La CI verifica lint, formato, tipos,
 pruebas, build del panel y configuración/build de las imágenes Compose.
+
+## Despliegue en Portainer (NAS ASUSTOR)
+
+La configuración de Traefik va embebida en `deploy/compose/docker-compose.yml`
+(`configs` con `content`), así que el stack no depende de montar archivos del
+repositorio y puede desplegarse desde Portainer como stack de repositorio Git:
+
+1. *Stacks → Add stack → Repository*, URL `https://github.com/SKINFACTORY/EOS-SKINFACTORY`,
+   referencia `refs/heads/main` y ruta `deploy/compose/docker-compose.yml`.
+2. Variables de entorno: `POSTGRES_PASSWORD` (hexadecimal aleatoria),
+   `EOS_BIND_ADDRESS` y `EOS_HTTP_PORT` si 8080 está ocupado.
+3. Desplegar. La primera vez se construyen las imágenes `api` y `ui` y se
+   descarga el modelo de Ollama, por lo que tarda varios minutos.
