@@ -146,3 +146,10 @@ la Fase 1 y no avances hasta que la CI pase. Explica cada decisión de
 diseño y los trade-offs. Pregunta solo cuando falte un dato imprescindible.
 Cuando una tarea sea grande, divídela en entregables pequeños y verificables.
 No inventes APIs ni dependencias: si algo no existe, dilo y propón alternativa.
+
+## Estado de implementación
+
+La Fase 1 implementa el chat persistente con FastAPI, PostgreSQL, Ollama,
+Next.js y Docker Compose. Las instrucciones reproducibles, los límites y las
+capacidades que aún pertenecen a fases posteriores están en
+[`docs/phase-1.md`](docs/phase-1.md).
