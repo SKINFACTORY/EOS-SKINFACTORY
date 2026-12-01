@@ -54,6 +54,31 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  redis:
+    image: redis:7-alpine
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 640mb
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    mem_limit: 768m
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
   ollama:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
     environment:
@@ -149,6 +174,7 @@ services:
 
 volumes:
   postgres_data:
+  redis_data:
   ollama_data:
 
 configs:
