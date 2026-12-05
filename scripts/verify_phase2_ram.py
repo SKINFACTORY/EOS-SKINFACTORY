@@ -98,22 +98,27 @@ def _available_port() -> int:
 
 
 def _http_json(
-    url: str, *, payload: dict[str, object] | None = None, token: str | None = None
+    url: str,
+    *,
+    payload: dict[str, object] | None = None,
+    token: str | None = None,
+    timeout: int = 30,
+    method: str | None = None,
 ) -> tuple[int, dict[str, object]]:
     data = json.dumps(payload).encode() if payload is not None else None
     headers = {"Content-Type": "application/json"}
     if token is not None:
         headers["X-EOS-Approval-Token"] = token
-    request = Request(url, data=data, headers=headers)
+    request = Request(url, data=data, headers=headers, method=method)
     try:
-        with urlopen(request, timeout=30) as response:
+        with urlopen(request, timeout=timeout) as response:
             return response.status, json.loads(response.read())
     except HTTPError as error:
         return error.code, json.loads(error.read())
     except http.client.HTTPException as error:
-        raise RuntimeError("The EOS Core HTTP request failed") from error
+        raise RuntimeError(f"The EOS Core HTTP request failed: {error!r}") from error
     except OSError as error:
-        raise RuntimeError("The EOS Core endpoint is unavailable") from error
+        raise RuntimeError(f"The EOS Core endpoint is unavailable: {url} {error!r}") from error
 
 
 def _verify_action_flow(project: str, image: str, port: int, token: str) -> str:
@@ -122,6 +127,8 @@ def _verify_action_flow(project: str, image: str, port: int, token: str) -> str:
     status_code, action = _http_json(
         base_url,
         payload={"intent": f"Create an empty file named {filename} in the workspace"},
+        # El planificador carga el modelo de Ollama en frío (CPU, sin GPU).
+        timeout=300,
     )
     if status_code != 202 or action.get("status") != "PENDING_APPROVAL":
         raise RuntimeError("E2E planner did not create an approval-pending action")
@@ -133,6 +140,7 @@ def _verify_action_flow(project: str, image: str, port: int, token: str) -> str:
     invalid_status, _ = _http_json(
         f"{base_url}/{action_id}/approve",
         token="invalid-token",
+        method="POST",
     )
     if invalid_status != 401:
         raise RuntimeError("EOS Core accepted an invalid approval token")
@@ -140,6 +148,7 @@ def _verify_action_flow(project: str, image: str, port: int, token: str) -> str:
     approved_status, approved = _http_json(
         f"{base_url}/{action_id}/approve",
         token=token,
+        method="POST",
     )
     if approved_status != 200 or approved.get("status") != "APPROVED":
         raise RuntimeError("EOS Core did not enqueue the human-approved action")
@@ -243,24 +252,37 @@ def _services(project: str, image: str) -> dict[str, dict[str, str]]:
     content = result.stdout.strip()
     if not content:
         return services
-    rows = (
-        json.loads(content)
-        if content.startswith("[")
-        else [json.loads(line) for line in content.splitlines()]
-    )
+    decoder = json.JSONDecoder()
+    rows: list[dict[str, str]] = []
+    position = 0
+    try:
+        while position < len(content):
+            value, position = decoder.raw_decode(content, position)
+            rows.extend(value if isinstance(value, list) else [value])
+            while position < len(content) and content[position].isspace():
+                position += 1
+    except json.JSONDecodeError as error:
+        raise RuntimeError(
+            f"Cannot parse 'docker compose ps' output: {content[:300]!r}"
+        ) from error
     for row in rows:
         services[row["Service"]] = row
     return services
 
 
-def _wait_healthy(project: str, image: str, timeout: int) -> None:
+def _wait_healthy(
+    project: str,
+    image: str,
+    timeout: int,
+    required: tuple[str, ...] = REQUIRED_SERVICES,
+) -> None:
     deadline = time.monotonic() + timeout
-    pending = set(REQUIRED_SERVICES)
+    pending = set(required)
     while time.monotonic() < deadline:
         services = _services(project, image)
         pending = {
             name
-            for name in REQUIRED_SERVICES
+            for name in required
             if name not in services
             or services[name].get("State", "").lower() != "running"
             or services[name].get("Health", "").lower() != "healthy"
@@ -398,6 +420,8 @@ def measure(
         )
         _run(_compose(project, image, "up", "-d", "--build"))
         _wait_healthy(project, image, health_timeout_seconds)
+        # El puerto publicado acepta conexiones antes de que Traefik responda.
+        _wait_healthy(project, image, health_timeout_seconds, ("traefik",))
         action_id = _verify_action_flow(project, image, port, token)
         ollama_status = _wait_ollama_idle(project, image)
         time.sleep(stabilization_seconds)
