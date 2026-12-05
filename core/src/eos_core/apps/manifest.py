@@ -1,0 +1,161 @@
+"""Manifiesto de despliegue de apps (Fase 3).
+
+Describe exactamente qué se desplegará. La aprobación humana queda ligada al
+hash canónico de este documento: cualquier cambio produce otro hash y obliga a
+aprobar de nuevo. Los ajustes de endurecimiento son ``Literal`` para que no se
+puedan desactivar ni siquiera con un manifiesto válido.
+"""
+
+import hashlib
+import json
+import re
+from pathlib import PurePosixPath
+from typing import Annotated, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+SLUG_PATTERN = r"^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$"
+SHA256_PATTERN = r"^sha256:[0-9a-f]{64}$"
+DATA_ROOT = "/data"
+MAX_ENV_VARS = 32
+MAX_VOLUMES = 4
+
+# Los secretos los genera y guarda eos-deployer; nunca viajan en el manifiesto.
+_SECRET_NAME = re.compile(
+    r"(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE|CREDENTIAL)", re.IGNORECASE
+)
+_ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+_VOLUME_SUFFIX = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
+_HOST_LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+
+Slug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN)]
+Sha256Ref = Annotated[str, StringConstraints(pattern=SHA256_PATTERN)]
+TemplateName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{1,30}$")]
+Semver = Annotated[str, StringConstraints(pattern=r"^\d{1,3}\.\d{1,3}\.\d{1,3}$")]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+
+class Resources(_Strict):
+    """Límites obligatorios; no existe valor «sin límite»."""
+
+    memory_mb: int = Field(ge=32, le=1024)
+    cpus: float = Field(ge=0.1, le=2.0)
+    pids: int = Field(ge=16, le=512)
+    tmpfs_mb: int = Field(ge=1, le=64)
+
+
+class VolumeMount(_Strict):
+    """Volumen con nombre para los datos de la app (nunca bind mounts)."""
+
+    name: str
+    mount_path: str
+    read_only: bool = False
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        path = PurePosixPath(self.mount_path)
+        if (
+            not path.is_absolute()
+            or ".." in path.parts
+            or str(path) != self.mount_path
+            or not (path == PurePosixPath(DATA_ROOT) or path.is_relative_to(DATA_ROOT))
+        ):
+            raise ValueError(f"mount_path must be {DATA_ROOT} or live under it")
+        return self
+
+
+class HealthCheck(_Strict):
+    path: str = Field(pattern=r"^/[A-Za-z0-9/_.-]{0,63}$")
+    interval_s: int = Field(ge=5, le=60)
+    timeout_s: int = Field(ge=1, le=30)
+    retries: int = Field(ge=1, le=10)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if ".." in self.path:
+            raise ValueError("healthcheck path must not contain '..'")
+        if self.timeout_s >= self.interval_s:
+            raise ValueError("timeout_s must be lower than interval_s")
+        return self
+
+
+class DeploymentManifest(_Strict):
+    schema_version: Literal[1] = 1
+    slug: Slug
+    template: TemplateName
+    template_version: Semver
+    version: int = Field(ge=1, le=1_000_000)
+    source_hash: Sha256Ref
+    image: str
+    internal_port: int = Field(ge=1024, le=65535)
+    resources: Resources
+    volumes: list[VolumeMount] = Field(max_length=MAX_VOLUMES)
+    env: dict[str, str] = Field(max_length=MAX_ENV_VARS)
+    secrets: list[str] = Field(max_length=MAX_ENV_VARS)
+    healthcheck: HealthCheck
+    host: str = Field(max_length=253)
+    # Endurecimiento fijo: el valor es parte del documento que se aprueba.
+    user: Literal["10001"] = "10001"
+    read_only_root: Literal[True] = True
+    cap_drop: Literal["ALL"] = "ALL"
+    no_new_privileges: Literal[True] = True
+    network: Literal["apps_net"] = "apps_net"
+    published_ports: Annotated[list[int], Field(max_length=0)] = []
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        expected_image = f"eos-app/{self.slug}:{self.version}"
+        if self.image != expected_image:
+            raise ValueError(f"image must be {expected_image}")
+        self._check_host()
+        self._check_volumes()
+        self._check_env()
+        return self
+
+    def _check_host(self) -> None:
+        labels = self.host.split(".")
+        if len(labels) < 2 or labels[0] != self.slug:
+            raise ValueError("host must be <slug>.<domain>")
+        if not all(_HOST_LABEL.match(label) for label in labels):
+            raise ValueError("host is not a valid DNS name")
+
+    def _check_volumes(self) -> None:
+        paths = [v.mount_path for v in self.volumes]
+        names = [v.name for v in self.volumes]
+        if len(set(paths)) != len(paths) or len(set(names)) != len(names):
+            raise ValueError("volumes must have unique names and paths")
+        prefix = f"eos-app-{self.slug}-"
+        for name in names:
+            suffix = name.removeprefix(prefix)
+            if not name.startswith(prefix) or not _VOLUME_SUFFIX.match(suffix):
+                raise ValueError(f"volume names must be {prefix}<name>")
+
+    def _check_env(self) -> None:
+        for key, value in self.env.items():
+            if not _ENV_NAME.match(key) or _SECRET_NAME.search(key):
+                raise ValueError(f"env var {key!r} is not allowed in the manifest")
+            if len(value) > 256 or any(c in value for c in "\x00\r\n"):
+                raise ValueError(f"env var {key!r} has an invalid value")
+        for name in self.secrets:
+            if not _ENV_NAME.match(name):
+                raise ValueError(f"secret name {name!r} is not valid")
+        if len(set(self.secrets)) != len(self.secrets):
+            raise ValueError("secrets must be unique")
+        if set(self.secrets) & set(self.env):
+            raise ValueError("a name cannot be both env and secret")
+
+    def canonical_json(self) -> str:
+        """Serialización determinista usada para el hash de aprobación."""
+        return json.dumps(
+            self.model_dump(mode="json"),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+        )
+
+    def manifest_hash(self) -> str:
+        digest = hashlib.sha256(self.canonical_json().encode("ascii")).hexdigest()
+        return f"sha256:{digest}"
