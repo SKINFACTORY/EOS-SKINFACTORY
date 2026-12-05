@@ -63,7 +63,7 @@ class AppsComposeTests(unittest.TestCase):
         traefik = self.default["services"]["traefik"]
         self.assertIn("apps_net", traefik["networks"])
         mounts = {v["target"]: v for v in traefik["volumes"]}
-        routes = mounts["/etc/traefik/dynamic/apps"]
+        routes = mounts["/etc/traefik/dynamic"]
         self.assertEqual(routes["source"], "app_routes")
         self.assertTrue(routes["read_only"])
         static = self.default["configs"]["traefik_static"]["content"]

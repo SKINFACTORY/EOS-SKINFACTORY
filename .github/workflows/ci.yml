@@ -146,7 +146,7 @@ jobs:
       - run: sh scripts/verify_phase3.sh
       - if: failure()
         run: |
-          docker compose --profile apps exec -T traefik sh -c 'ls -R /etc/traefik/dynamic; cat /etc/traefik/dynamic/apps/*.yml' || true
+          docker compose --profile apps exec -T traefik sh -c 'ls -R /etc/traefik/dynamic; cat /etc/traefik/dynamic/verify-*.yml' || true
           docker compose --profile apps logs --no-color --tail=60 traefik
           docker ps -a --format '{{.Names}} {{.Status}}'
           slug=$(docker ps --filter label=eos.app --format '{{.Names}}' | head -1 | sed 's/^eos-app-//; s/-v[0-9]*$//')

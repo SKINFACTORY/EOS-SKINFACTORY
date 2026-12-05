@@ -13,7 +13,7 @@ services:
     user: "65532:65532"
     volumes:
       # Una ruta por app, escrita solo por eos-deployer; Traefik la lee.
-      - app_routes:/etc/traefik/dynamic/apps:ro
+      - app_routes:/etc/traefik/dynamic:ro
     # Configuración embebida para que el stack funcione también desde Portainer,
     # donde los archivos del repositorio no se pueden montar como bind mounts.
     configs:
