@@ -1,7 +1,8 @@
 # ADR-0003: Acceso a Docker de `eos-deployer`
 
-- **Estado:** Propuesto (pendiente de revisión humana; no hay código que monte
-  ningún socket nuevo)
+- **Estado:** Aceptado el 2026-12-05 por el responsable del proyecto
+  (Héctor Márquez). Implementado con el servicio `docker-socket-proxy` (perfil
+  `apps`) y la red interna `docker_proxy`.
 - **Fecha:** 2026-12-05
 
 ## Contexto
@@ -66,9 +67,8 @@ Opción 2 **más** control en código, con la opción 3 como evolución:
   que el contenido descargado queda fijado, pero el proceso de build **no** queda
   aislado de la red. Restringir ese egreso (mirror interno o wheelhouse
   precargado) queda como mejora abierta.
-- Hasta que se acepte este ADR no se implementa el adaptador real contra el
-  proxy ni se añade ningún montaje del socket. El entregable 3 incluye solo la
-  lógica verificable sin Docker: política, especificación del contenedor y flujo
-  de despliegue contra una interfaz.
+- Solo el proxy monta el socket (en solo lectura, red interna `docker_proxy`
+  compartida únicamente con `eos-deployer`). `eos-sandbox` conserva su montaje
+  previo; no se amplía.
 - Evolución prevista: probar un daemon rootless dedicado en el NAS y, si es
   estable, pasar a la opción 3 sin cambiar la interfaz del servicio.
