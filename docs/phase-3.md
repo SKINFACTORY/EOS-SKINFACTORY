@@ -225,12 +225,13 @@ Verificables con un script `scripts/verify_phase3.sh` análogo al de la Fase 2:
    Los eventos guardan solo slug, versión, hash, estados y códigos. Probado con
    SQLite y un deployer simulado; **la migración no se ha ejecutado contra
    PostgreSQL aquí** (lo hace el CI) ni se han probado los permisos de `app_events`.
-5. Traefik con proveedor `directory` y rutas por app. **Hecho en configuración**:
-   `providers.file.directory` (excluyente con `filename`), control plane en
-   `/etc/traefik/dynamic/eos.yml` y rutas de apps en `/etc/traefik/dynamic/apps`
-   (volumen `app_routes`, solo lectura para Traefik); Traefik se une a `apps_net`
-   (interna). **No verificado con un Traefik real**: que cargue el subdirectorio
-   `apps/`; `verify_phase3.sh` en vivo lo comprueba.
+5. Traefik con proveedor `directory` y rutas por app. **Hecho y verificado en
+   vivo** (job `apps-live` del CI): `providers.file.directory` (excluyente con
+   `filename`) sobre el volumen `app_routes` montado en solo lectura. Traefik
+   **no lee subdirectorios**, así que `eos.yml` (control plane) y las rutas de las
+   apps (`<slug>.yml`, slug `eos` reservado) conviven en la raíz; un init
+   (`traefik-routes-init`) copia `eos.yml` al volumen. Traefik se une a
+   `apps_net` (interna).
 6. Aprobación por manifiesto en la UI, rollback y `verify_phase3.sh`. **Hecho**:
    página `/apps` (proponer, ver el manifiesto y su hash, aprobar ese hash,
    volver a la release anterior; el token solo vive en memoria) y
