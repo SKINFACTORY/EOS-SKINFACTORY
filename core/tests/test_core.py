@@ -30,9 +30,18 @@ from eos_core.worker import process_action
 class FakeQueue:
     def __init__(self) -> None:
         self.enqueued: list[tuple[str, str, str]] = []
+        self.queue_names: list[str | None] = []
 
-    async def enqueue_job(self, function: str, action_id: str, *, _job_id: str) -> None:
+    async def enqueue_job(
+        self,
+        function: str,
+        action_id: str,
+        *,
+        _job_id: str,
+        _queue_name: str | None = None,
+    ) -> None:
         self.enqueued.append((function, action_id, _job_id))
+        self.queue_names.append(_queue_name)
 
     async def ping(self) -> None:
         return None
@@ -110,6 +119,17 @@ def test_read_is_queued_but_write_waits_for_human_approval(
     assert approved.status_code == 200
     assert approved.json()["status"] == "APPROVED"
     assert len(core_client.app.state.queue_for_test.enqueued) == 2
+
+
+def test_actions_are_enqueued_on_the_queue_the_worker_consumes(
+    core_client: TestClient,
+) -> None:
+    from eos_core.queue import ACTION_QUEUE_NAME
+
+    response = core_client.post("/api/actions", json={"intent": "read"})
+
+    assert response.status_code == 202
+    assert core_client.app.state.queue_for_test.queue_names == [ACTION_QUEUE_NAME]
 
 
 def test_destructive_command_is_rejected_even_without_approval(
