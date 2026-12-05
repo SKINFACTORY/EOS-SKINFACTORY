@@ -45,9 +45,10 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8000), H).serve_forever()
 
 
 def _shared_libraries(binary: str) -> list[str]:
-    output = subprocess.run(  # noqa: S603
-        ["ldd", binary], capture_output=True, text=True, check=True
-    ).stdout
+    result = subprocess.run(  # noqa: S603
+        ["ldd", binary], capture_output=True, text=True, check=False
+    )
+    output = result.stdout
     paths = []
     for line in output.splitlines():
         for token in line.split():
@@ -87,7 +88,15 @@ def _base_rootfs(destination: Path) -> None:
         link = tarfile.TarInfo("usr/bin/python")
         link.type, link.linkname, link.mode = tarfile.SYMTYPE, interpreter, 0o755
         tar.addfile(link)
-        for path in {interpreter, *_shared_libraries(interpreter)}:
+        extensions = [
+            str(p) for p in Path(stdlib, "lib-dynload").glob("*.so")
+        ]  # p.ej. zlib necesita libz.so.1
+        libraries = {
+            lib
+            for binary in (interpreter, *extensions)
+            for lib in _shared_libraries(binary)
+        }
+        for path in {interpreter, *libraries}:
             tar.add(path, arcname=path.lstrip("/"), recursive=False)
         tar.add(stdlib, arcname=stdlib.lstrip("/"), filter=_keep_stdlib_file)
 
