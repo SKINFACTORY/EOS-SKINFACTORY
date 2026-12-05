@@ -141,3 +141,63 @@ class SemanticMemory(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class ReleaseStatus(StrEnum):
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPROVED = "APPROVED"
+    DEPLOYING = "DEPLOYING"
+    LIVE = "LIVE"
+    FAILED = "FAILED"
+    SUPERSEDED = "SUPERSEDED"
+    ROLLED_BACK = "ROLLED_BACK"
+
+
+class AppRelease(Base):
+    __tablename__ = "app_releases"
+    __table_args__ = (
+        UniqueConstraint("slug", "version", name="uq_app_releases_slug_version"),
+        CheckConstraint(
+            "status IN ('PENDING_APPROVAL', 'APPROVED', 'DEPLOYING', 'LIVE', "
+            "'FAILED', 'SUPERSEDED', 'ROLLED_BACK')",
+            name="ck_app_releases_status",
+        ),
+        Index("ix_app_releases_slug", "slug"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    slug: Mapped[str] = mapped_column(String(40), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    template: Mapped[str] = mapped_column(String(64), nullable=False)
+    manifest: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    manifest_hash: Mapped[str] = mapped_column(String(71), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    approved_by: Mapped[str | None] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class AppEvent(Base):
+    """Auditoría de despliegues: solo identificadores, estados, hashes y códigos."""
+
+    __tablename__ = "app_events"
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    release_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("app_releases.id"), nullable=False
+    )
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor: Mapped[str] = mapped_column(String(128), nullable=False)
+    details: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from arq.connections import ArqRedis, RedisSettings, create_pool
 from fastapi import FastAPI, Request, Response, status
 from sqlalchemy import text
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from eos_core.apps_routes import router as apps_router
 from eos_core.llm import plan_command
 from eos_core.routes import Planner, router
 from eos_core.settings import CoreSettings, get_core_settings
@@ -21,6 +23,7 @@ def create_app(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     queue: ArqRedis | None = None,
     planner: Planner = plan_command,
+    deployer_client: httpx.AsyncClient | None = None,
 ) -> FastAPI:
     application_settings = settings or get_core_settings()
 
@@ -51,12 +54,16 @@ def create_app(
         else:
             app.state.queue = queue
         app.state.planner = planner
+        owns_deployer_client = deployer_client is None
+        app.state.deployer_client = deployer_client or httpx.AsyncClient()
         app.state.settings = application_settings
         try:
             yield
         finally:
             if owns_queue:
                 await app.state.queue.aclose()
+            if owns_deployer_client:
+                await app.state.deployer_client.aclose()
             if owned_engine is not None:
                 await owned_engine.dispose()
 
@@ -69,6 +76,7 @@ def create_app(
         lifespan=lifespan,
     )
     application.include_router(router)
+    application.include_router(apps_router)
 
     @application.get("/livez", include_in_schema=False)
     async def live() -> dict[str, str]:

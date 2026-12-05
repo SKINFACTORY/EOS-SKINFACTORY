@@ -264,6 +264,9 @@ services:
       - --port
       - "8001"
     environment:
+      EOS_DEPLOYER_URL: ${EOS_DEPLOYER_URL:-}
+      EOS_DEPLOYER_TOKEN: ${EOS_DEPLOYER_TOKEN:-}
+      EOS_APPS_DOMAIN: ${EOS_APPS_DOMAIN:-apps.local}
       EOS_DATABASE_URL: postgresql+asyncpg://eos_app:${EOS_APP_PASSWORD:?EOS_APP_PASSWORD must be set}@postgres:5432/eos
       EOS_REDIS_HOST: redis
       EOS_REDIS_PORT: 6379
@@ -428,7 +431,7 @@ configs:
       http:
         routers:
           actions:
-            rule: "PathPrefix(`/api/actions`)"
+            rule: "PathPrefix(`/api/actions`) || PathPrefix(`/api/apps`)"
             entryPoints:
               - web
             service: eos-core

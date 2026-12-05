@@ -8,6 +8,8 @@ COPY core/pyproject.toml ./pyproject.toml
 COPY core/src ./src
 COPY core/alembic.ini ./alembic.ini
 COPY core/alembic ./alembic
+# Plantillas de apps: eos-core las lee para proponer manifiestos (no las ejecuta).
+COPY templates /opt/eos/templates
 RUN pip install --no-cache-dir .
 
 RUN groupadd --system --gid 10001 eos \
