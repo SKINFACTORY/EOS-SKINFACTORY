@@ -136,6 +136,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose --profile apps build api eos-core ui eos-deployer
       - run: docker compose --profile apps up -d --wait --no-deps postgres redis
+      - name: Migraciones Alembic
+        run: |
+          export EOS_MIGRATION_DATABASE_URL="postgresql+asyncpg://eos:${POSTGRES_PASSWORD}@postgres:5432/eos"
+          docker compose --profile apps run --rm --no-deps -e EOS_MIGRATION_DATABASE_URL api alembic upgrade head
       - run: docker compose --profile apps up -d --wait --no-deps api eos-core ui docker-socket-proxy eos-deployer
       - run: docker compose --profile apps up -d --wait --no-deps traefik
       - run: sh scripts/verify_phase3.sh
