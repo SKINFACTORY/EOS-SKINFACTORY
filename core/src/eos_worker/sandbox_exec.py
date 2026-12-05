@@ -2,6 +2,9 @@ import os
 import sys
 from pathlib import Path
 
+WORKSPACE_ROOT = Path("/workspace")
+WRITE_FILE_MAX_BYTES = 65536
+
 
 def resolve_workspace_path(relative_path: str, workspace: Path) -> Path:
     root = workspace.resolve()
@@ -22,12 +25,30 @@ def command_argv(command: str, target: Path) -> list[str]:
     raise ValueError(f"Command is not allowlisted: {command}")
 
 
-def main() -> None:
-    if len(sys.argv) != 3:
-        raise SystemExit("Expected a command and workspace-relative path")
+def write_new_file(target: Path, content: str) -> None:
+    data = content.encode()
+    if len(data) > WRITE_FILE_MAX_BYTES:
+        raise ValueError("Content exceeds the write_file size limit")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     try:
-        target = resolve_workspace_path(sys.argv[2], Path("/workspace"))
-        executable = command_argv(sys.argv[1], target)
+        descriptor = os.open(target, flags, 0o644)
+    except OSError as exc:
+        raise ValueError("File cannot be created") from exc
+    with os.fdopen(descriptor, "wb") as handle:
+        handle.write(data)
+
+
+def main() -> None:
+    command = sys.argv[1] if len(sys.argv) > 1 else ""
+    expected_args = 4 if command == "write_file" else 3
+    if len(sys.argv) != expected_args:
+        raise SystemExit("Expected a command and workspace-relative arguments")
+    try:
+        target = resolve_workspace_path(sys.argv[2], WORKSPACE_ROOT)
+        if command == "write_file":
+            write_new_file(target, sys.argv[3])
+            return
+        executable = command_argv(command, target)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     os.execv(executable[0], executable)

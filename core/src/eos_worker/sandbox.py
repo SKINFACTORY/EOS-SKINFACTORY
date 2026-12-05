@@ -30,6 +30,16 @@ class SandboxResponse(BaseModel):
     output: str
 
 
+def _audit_arguments(request: CommandRequest) -> list[str]:
+    # Never write file content to the audit trail: keep only its hash and size.
+    if request.command != "write_file":
+        return request.args
+    if len(request.args) < 2:
+        return request.args[:1]
+    data = request.args[1].encode(errors="replace")
+    return [request.args[0], f"sha256:{sha256(data).hexdigest()}", f"bytes:{len(data)}"]
+
+
 def _run_container(command: list[str], workspace_volume: str) -> tuple[int, bytes]:
     settings = get_sandbox_settings()
     client = docker.from_env(timeout=COMMAND_TIMEOUT_SECONDS, version="auto")
@@ -106,7 +116,7 @@ def create_app() -> FastAPI:
                 command=request.command,
                 risk=risk_name,
                 outcome="rejected",
-                arguments=request.args,
+                arguments=_audit_arguments(request),
             )
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -119,7 +129,7 @@ def create_app() -> FastAPI:
             command=request.command,
             risk=risk.value,
             outcome="started",
-            arguments=request.args,
+            arguments=_audit_arguments(request),
         )
         try:
             exit_code, output = await asyncio.to_thread(
@@ -135,7 +145,7 @@ def create_app() -> FastAPI:
                 command=request.command,
                 risk=risk.value,
                 outcome="failed",
-                arguments=request.args,
+                arguments=_audit_arguments(request),
             )
             raise HTTPException(
                 status_code=502, detail="Sandbox execution failed"
@@ -151,7 +161,7 @@ def create_app() -> FastAPI:
             command=request.command,
             risk=risk.value,
             outcome=outcome,
-            arguments=request.args,
+            arguments=_audit_arguments(request),
             exit_code=exit_code,
             output_bytes=len(output),
             output_sha256=sha256(output).hexdigest(),
