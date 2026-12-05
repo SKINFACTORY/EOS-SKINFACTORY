@@ -162,8 +162,13 @@ medición (PostgreSQL 512 MiB, Redis 192 MiB, API 512 MiB, Core 384 MiB, worker
 broker/sandbox disponen de 256 MiB adicionales en conjunto; Ollama tiene un
 límite separado de 2048 MiB. Ninguno de esos límites predice el consumo real.
 
-No hay una medición capturada en este repositorio ni se declara cumplimiento
-del umbral. En Linux, `docker stats --no-stream` presenta `MemUsage` con la
+Medición reproducida desde cero el 2026-12-05 en Docker Desktop (contexto
+`desktop-linux`, Mac M1): 923 826 913 bytes (0,86 GiB) para los seis servicios,
+por debajo de 3 000 000 000, con el flujo E2E y los cuatro eventos de auditoría
+verificados. No es una medición del NAS: el criterio del NAS sigue requiriendo
+ejecutar el script allí y adjuntar su salida JSON. En Docker Desktop el primer
+plan tarda más de 30 s por la carga en frío del modelo, por eso la petición del
+planificador usa un timeout de 300 s. En Linux, `docker stats --no-stream` presenta `MemUsage` con la
 memoria de caché descontada; es la lectura solicitada del daemon, no una
 medición de RSS por proceso del host. Ollama sin modelos cargados queda fuera
 de la suma de seis servicios. No se asigna una estimación a su memoria ociosa;
