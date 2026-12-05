@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from requests.exceptions import ReadTimeout
 
-from eos_worker import sandbox
+from eos_worker import sandbox, sandbox_exec
 from eos_worker.audit import append_audit_event
 from eos_worker.commands import (
     CommandRejected,
@@ -22,7 +22,12 @@ from eos_worker.commands import (
     classify_command,
     resolve_command,
 )
-from eos_worker.sandbox_exec import command_argv, resolve_workspace_path
+from eos_worker.sandbox_exec import (
+    WRITE_FILE_MAX_BYTES,
+    command_argv,
+    resolve_workspace_path,
+    write_new_file,
+)
 
 
 @pytest.mark.parametrize(
@@ -355,3 +360,154 @@ async def test_sensitive_job_result_is_not_logged_or_stored_in_redis(
 def test_sandbox_timeout_tolerates_slow_container_startup() -> None:
     # Cold container start on the NAS takes ~18s under load.
     assert sandbox.COMMAND_TIMEOUT_SECONDS >= 60
+
+
+def test_write_file_is_a_write_command_with_path_and_content() -> None:
+    request = CommandRequest(command="write_file", args=["app/main.py", "print(1)\n"])
+
+    assert resolve_command(request) == (
+        RiskClass.WRITE,
+        [
+            "python",
+            "-m",
+            "eos_worker.sandbox_exec",
+            "write_file",
+            "app/main.py",
+            "print(1)\n",
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("command", "args"),
+    [
+        ("write_file", ["app/main.py"]),
+        ("write_file", []),
+        ("create_file", ["a.txt", "extra"]),
+        ("read_file", ["a.txt", "extra"]),
+    ],
+)
+def test_argument_count_is_enforced_per_command(
+    command: str,
+    args: list[str],
+) -> None:
+    with pytest.raises(CommandRejected):
+        resolve_command(CommandRequest(command=command, args=args))
+
+
+@pytest.mark.parametrize("path", ["/etc/passwd", "../secret", "a/../b", ""])
+def test_write_file_paths_cannot_escape_the_workspace(path: str) -> None:
+    with pytest.raises(CommandRejected, match="workspace"):
+        resolve_command(CommandRequest(command="write_file", args=[path, "x"]))
+
+
+def test_write_file_content_limits_count_bytes_not_characters() -> None:
+    at_limit = "a" * WRITE_FILE_MAX_BYTES
+    resolve_command(CommandRequest(command="write_file", args=["ok.txt", at_limit]))
+
+    for content in (at_limit + "a", "é" * (WRITE_FILE_MAX_BYTES // 2 + 1)):
+        with pytest.raises(CommandRejected, match="exceeds"):
+            resolve_command(CommandRequest(command="write_file", args=["big", content]))
+
+
+@pytest.mark.parametrize("content", ["a\x00b", "\ud800"])
+def test_write_file_rejects_nul_and_invalid_text(content: str) -> None:
+    with pytest.raises(CommandRejected):
+        resolve_command(CommandRequest(command="write_file", args=["f.txt", content]))
+
+
+def test_write_new_file_creates_exclusively_and_never_overwrites(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "hello.txt"
+    write_new_file(target, "hola ñ")
+    assert target.read_text() == "hola ñ"
+
+    with pytest.raises(ValueError, match="cannot be created"):
+        write_new_file(target, "otro")
+    assert target.read_text() == "hola ñ"
+
+
+def test_write_new_file_does_not_follow_symlinks_or_create_parents(
+    tmp_path: Path,
+) -> None:
+    outside = tmp_path / "outside.txt"
+    outside.write_text("original")
+    link = tmp_path / "link.txt"
+    link.symlink_to(outside)
+
+    with pytest.raises(ValueError, match="cannot be created"):
+        write_new_file(link, "pwned")
+    with pytest.raises(ValueError, match="cannot be created"):
+        write_new_file(tmp_path / "missing" / "f.txt", "x")
+    assert outside.read_text() == "original"
+    assert not (tmp_path / "missing").exists()
+
+
+def test_write_new_file_enforces_the_size_limit(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="size limit"):
+        write_new_file(tmp_path / "big.txt", "a" * (WRITE_FILE_MAX_BYTES + 1))
+    assert not (tmp_path / "big.txt").exists()
+
+
+def test_sandbox_exec_main_writes_inside_the_workspace_only(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "escape").symlink_to(tmp_path)
+    monkeypatch.setattr(sandbox_exec, "WORKSPACE_ROOT", workspace)
+
+    monkeypatch.setattr(
+        "sys.argv", ["sandbox_exec", "write_file", "ok.txt", "contenido"]
+    )
+    sandbox_exec.main()
+    assert (workspace / "ok.txt").read_text() == "contenido"
+
+    monkeypatch.setattr(
+        "sys.argv", ["sandbox_exec", "write_file", "escape/bad.txt", "x"]
+    )
+    with pytest.raises(SystemExit, match="outside the workspace"):
+        sandbox_exec.main()
+    assert not (tmp_path / "bad.txt").exists()
+
+    monkeypatch.setattr("sys.argv", ["sandbox_exec", "write_file", "solo-ruta"])
+    with pytest.raises(SystemExit, match="Expected"):
+        sandbox_exec.main()
+
+
+def test_write_file_content_is_never_written_to_the_audit_trail(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    audit_path = tmp_path / "events.jsonl"
+    monkeypatch.setattr(
+        sandbox,
+        "get_sandbox_settings",
+        lambda: SimpleNamespace(
+            audit_path=str(audit_path),
+            sandbox_workspace_volume="workspace",
+        ),
+    )
+    monkeypatch.setattr(sandbox, "_run_container", lambda *_args: (0, b""))
+    secret = "SECRET_FILE_CONTENT_SHOULD_NOT_APPEAR"
+    client = TestClient(sandbox.create_app())
+
+    ok = client.post("/run", json={"command": "write_file", "args": ["a.txt", secret]})
+    rejected = client.post(
+        "/run", json={"command": "write_file", "args": ["/abs.txt", secret]}
+    )
+
+    assert ok.status_code == 200
+    assert rejected.status_code == 422
+    log = audit_path.read_text()
+    assert secret not in log
+    events = [json.loads(line) for line in log.splitlines()]
+    assert [event["outcome"] for event in events] == [
+        "started",
+        "succeeded",
+        "rejected",
+    ]
+    assert events[0]["arguments"][0] == "a.txt"
+    assert events[0]["arguments"][2] == f"bytes:{len(secret)}"

@@ -1,6 +1,6 @@
 # Fase 3: generación y despliegue automático de apps web
 
-**Estado: diseño. Nada de lo descrito aquí está implementado.** Este documento
+**Estado: diseño. Solo está implementado el entregable 1 (ver «Entregables»).** Este documento
 fija el alcance, la arquitectura y los criterios de aceptación antes de escribir
 código. Lo implementado hasta hoy está en [phase-2.md](phase-2.md).
 
@@ -170,7 +170,13 @@ Verificables con un script `scripts/verify_phase3.sh` análogo al de la Fase 2:
 
 ## Entregables (cada uno con tests y PR propio)
 
-1. `write_file` en la allowlist y validación de rutas.
+1. `write_file` en la allowlist y validación de rutas. **Hecho en la capa
+   worker/sandbox**: creación exclusiva (no sobrescribe, no sigue symlinks, el
+   directorio padre debe existir), máximo 65 536 bytes UTF-8, y la auditoría
+   del sandbox guarda solo hash y tamaño del contenido. Aún **no** lo puede
+   proponer el planificador de `eos-core` (`PlannedCommand` sigue con un solo
+   argumento); al exponerlo habrá que evitar el contenido en claro en
+   `audit_logs`. No se ha ejecutado todavía dentro del contenedor sandbox.
 2. Esquema del manifiesto, plantilla «web con login» y su suite de tests.
 3. ADR del acceso a Docker de `eos-deployer` y el servicio mínimo.
 4. Migración de tablas y endpoints `/api/apps/...`.
