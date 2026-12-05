@@ -45,9 +45,10 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8000), H).serve_forever()
 
 
 def _shared_libraries(binary: str) -> list[str]:
-    output = subprocess.run(  # noqa: S603
-        ["ldd", binary], capture_output=True, text=True, check=True
-    ).stdout
+    result = subprocess.run(  # noqa: S603
+        ["ldd", binary], capture_output=True, text=True, check=False
+    )
+    output = result.stdout
     paths = []
     for line in output.splitlines():
         for token in line.split():
@@ -87,7 +88,15 @@ def _base_rootfs(destination: Path) -> None:
         link = tarfile.TarInfo("usr/bin/python")
         link.type, link.linkname, link.mode = tarfile.SYMTYPE, interpreter, 0o755
         tar.addfile(link)
-        for path in {interpreter, *_shared_libraries(interpreter)}:
+        extensions = [
+            str(p) for p in Path(stdlib, "lib-dynload").glob("*.so")
+        ]  # p.ej. zlib necesita libz.so.1
+        libraries = {
+            lib
+            for binary in (interpreter, *extensions)
+            for lib in _shared_libraries(binary)
+        }
+        for path in {interpreter, *libraries}:
             tar.add(path, arcname=path.lstrip("/"), recursive=False)
         tar.add(stdlib, arcname=stdlib.lstrip("/"), filter=_keep_stdlib_file)
 
@@ -98,6 +107,8 @@ def client() -> Iterator[Any]:
         connection = docker.from_env()
         connection.ping()
     except Exception:  # noqa: BLE001
+        if os.environ.get("EOS_REQUIRE_DOCKER"):
+            pytest.fail("EOS_REQUIRE_DOCKER is set but no Docker daemon is available")
         pytest.skip("no Docker daemon available")
     yield connection
     connection.close()
@@ -195,7 +206,7 @@ def test_deploy_redeploy_and_reject_with_a_real_daemon(
     result = deployer.deploy(
         first, approved_hash=first.manifest_hash(), source_dir=context
     )
-    assert result.state is DeploymentState.LIVE, (result, events)
+    assert result.state is DeploymentState.LIVE, (result, events, runtime.last_failure)
     assert f"eos-app-{SLUG}-v1" in (routes / f"{SLUG}.yml").read_text()
 
     inspected = client.api.inspect_container(f"eos-app-{SLUG}-v1")
@@ -215,7 +226,7 @@ def test_deploy_redeploy_and_reject_with_a_real_daemon(
         source_dir=context,
         previous_container=f"eos-app-{SLUG}-v1",
     )
-    assert result.state is DeploymentState.LIVE, (result, events)
+    assert result.state is DeploymentState.LIVE, (result, events, runtime.last_failure)
     assert f"eos-app-{SLUG}-v2" in (routes / f"{SLUG}.yml").read_text()
     names = [c.name for c in client.containers.list(filters={"label": "eos.app"})]
     assert names == [f"eos-app-{SLUG}-v2"]

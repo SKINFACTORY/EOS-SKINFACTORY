@@ -1,6 +1,6 @@
 # Fase 3: generación y despliegue automático de apps web
 
-**Estado: diseño. Están implementados los entregables 1 y 2 y la parte verificable sin Docker del 3 (ver «Entregables»).** Este documento
+**Estado: en implementación. Entregables 1 y 2 hechos; el 3 con servicio HTTP y entrada en Compose (ver «Entregables»); CI verde con daemon Docker real.** Este documento
 fija el alcance, la arquitectura y los criterios de aceptación antes de escribir
 código. Lo implementado hasta hoy está en [phase-2.md](phase-2.md).
 
@@ -204,9 +204,10 @@ Verificables con un script `scripts/verify_phase3.sh` análogo al de la Fase 2:
    arranque con la spec, healthcheck, cambio de ruta, redespliegue con parada de
    la release anterior, datos del volumen conservados, release no sana retirada
    sin tocar la anterior, y rechazo sin aprobación sin crear nada.
-   **Pendiente**: el servicio HTTP/cola de `eos-deployer`, su imagen y su entrada
-   en Compose, la conexión con el proxy de socket (ADR-0003 sigue *Propuesto*) y
-   la unión de Traefik a `apps_net`. No se ha añadido ningún montaje del socket.
+   Servicio HTTP `eos_deployer.api`, su imagen y su entrada en Compose (perfil
+   `apps`) hechos; Traefik se une a `apps_net`. **Pendiente**: el proxy de socket
+   (ADR-0003 sigue *Propuesto*); no se ha añadido ningún montaje del socket.
+   **No verificado**: carga real de `apps/` por Traefik.
    La imagen de la plantilla `web-login` sigue sin construirse (sin acceso a
    registros de imágenes); la prueba real usó una base local con el mismo flujo.
 4. Migración de tablas y endpoints `/api/apps/...`.

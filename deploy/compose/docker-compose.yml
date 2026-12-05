@@ -5,18 +5,22 @@ services:
     image: traefik:v3.3
     networks:
       - backend
+      - apps_net
     command:
       - --configFile=/etc/traefik/traefik.yml
     ports:
       - "${EOS_BIND_ADDRESS:-127.0.0.1}:${EOS_HTTP_PORT:-8080}:8080"
     user: "65532:65532"
+    volumes:
+      # Una ruta por app, escrita solo por eos-deployer; Traefik la lee.
+      - app_routes:/etc/traefik/dynamic/apps:ro
     # Configuración embebida para que el stack funcione también desde Portainer,
     # donde los archivos del repositorio no se pueden montar como bind mounts.
     configs:
       - source: traefik_static
         target: /etc/traefik/traefik.yml
       - source: traefik_dynamic
-        target: /etc/traefik/dynamic.yml
+        target: /etc/traefik/dynamic/eos.yml
     depends_on:
       api:
         condition: service_healthy
@@ -326,7 +330,62 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # --- Fase 3: despliegue de apps (perfil "apps", desactivado por defecto) ---
+  # ADR-0003 sigue "Propuesto": aquí NO se monta el socket de Docker. El servicio
+  # habla con un proxy de socket (EOS_DOCKER_HOST) que se añadirá al aceptar el ADR.
+  eos-deployer-init:
+    profiles: ["apps"]
+    image: ${EOS_DEPLOYER_IMAGE:-eos-deployer:local}
+    build:
+      context: ../..
+      dockerfile: deploy/compose/deployer/Dockerfile
+    user: "0:0"
+    command: ["chown", "10001:10001", "/etc/eos/app-routes"]
+    volumes:
+      - app_routes:/etc/eos/app-routes
+    network_mode: none
+    restart: "no"
+    mem_limit: 32m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+
+  eos-deployer:
+    profiles: ["apps"]
+    image: ${EOS_DEPLOYER_IMAGE:-eos-deployer:local}
+    build:
+      context: ../..
+      dockerfile: deploy/compose/deployer/Dockerfile
+    environment:
+      DOCKER_HOST: ${EOS_DOCKER_HOST:-tcp://docker-socket-proxy:2375}
+      EOS_DEPLOYER_TOKEN: ${EOS_DEPLOYER_TOKEN:-}
+      EOS_DEPLOYER_MAX_TOTAL_MEMORY_MB: ${EOS_APPS_MEMORY_BUDGET_MB:-1536}
+    volumes:
+      - app_routes:/etc/eos/app-routes
+    networks:
+      - backend
+    depends_on:
+      eos-deployer-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8002/livez', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    mem_limit: 192m
+    cpus: 0.5
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
 volumes:
+  app_routes:
   postgres_data:
   redis_data:
   ollama_data:
@@ -335,6 +394,11 @@ volumes:
 
 networks:
   backend:
+  # Red de las apps generadas: interna (sin salida), con el nombre que espera
+  # eos-deployer. Traefik se une para llegar a ellas; las apps no ven backend.
+  apps_net:
+    name: apps_net
+    internal: true
   redis_internal:
     internal: true
   sandbox_internal:
@@ -352,8 +416,10 @@ configs:
         ping:
           address: ":8081"
       providers:
+        # filename y directory son excluyentes en Traefik: un solo directorio con
+        # la configuración del plano de control y, en apps/, una ruta por app.
         file:
-          filename: /etc/traefik/dynamic.yml
+          directory: /etc/traefik/dynamic
           watch: true
       ping:
         entryPoint: ping

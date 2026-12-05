@@ -62,10 +62,30 @@ jobs:
           EOS_DATABASE_URL: postgresql+asyncpg://eos_app:ci-app-password-0123456789abcdef@localhost:5432/eos
           EOS_MIGRATION_DATABASE_URL: postgresql+asyncpg://eos:ci-admin-password@localhost:5432/eos
         run: python -m alembic upgrade head
-      - run: ruff check .
-      - run: ruff format --check .
+      - run: ruff check . ../templates
+      - run: ruff format --check . ../templates
       - run: mypy --strict src/eos_api src/eos_core src/eos_deployer src/eos_worker
       - run: pytest
+
+  deployer-docker:
+    # Pruebas del adaptador contra un daemon Docker real; fallan (no se saltan)
+    # si no hay daemon.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: core
+    env:
+      EOS_REQUIRE_DOCKER: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: core/pyproject.toml
+      - run: python -m pip install -e ".[dev]"
+      - run: pytest -rs tests/test_deployer_docker.py
 
   ui:
     runs-on: ubuntu-latest
@@ -90,8 +110,10 @@ jobs:
       POSTGRES_PASSWORD: ci-postgres-password
       EOS_APP_PASSWORD: ci-app-password-0123456789abcdef
       EOS_APPROVAL_TOKEN: ci-approval-token-only-for-compose-validation
+      EOS_DEPLOYER_TOKEN: ci-deployer-token-only-for-compose-validation
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet
       - run: python3 -m unittest discover -s tests -p 'test_*.py'
       - run: docker compose build api eos-core eos-worker eos-sandbox ui postgres
+      - run: docker compose --profile apps build eos-deployer
