@@ -304,3 +304,31 @@ def test_tar_helper_is_valid() -> None:
     with tarfile.open(fileobj=buffer, mode="w"):
         pass
     assert buffer.tell() > 0
+
+
+def test_retire_removes_containers_and_route_but_keeps_the_data_volume(
+    client: Any,
+    base_image: None,
+    context: Path,
+    cleanup: None,
+    tmp_path: Path,
+) -> None:
+    routes = tmp_path / "routes"
+    routes.mkdir()
+    (routes / "eos.yml").write_text("control-plane\n")
+    runtime = DockerRuntime(client, routes_dir=routes, poll_interval_s=0.5)
+    deployer = Deployer(
+        runtime, max_total_memory_mb=1024, audit=lambda *_: None, health_timeout_s=60
+    )
+    first = manifest(1)
+    result = deployer.deploy(
+        first, approved_hash=first.manifest_hash(), source_dir=context
+    )
+    assert result.state is DeploymentState.LIVE, (result, runtime.last_failure)
+    assert (routes / f"{SLUG}.yml").exists()
+
+    assert runtime.retire(SLUG) == [f"eos-app-{SLUG}-v1"]
+    assert not client.containers.list(all=True, filters={"label": "eos.app"})
+    assert not (routes / f"{SLUG}.yml").exists()
+    assert (routes / "eos.yml").read_text() == "control-plane\n"
+    assert client.volumes.get(f"eos-app-{SLUG}-data")

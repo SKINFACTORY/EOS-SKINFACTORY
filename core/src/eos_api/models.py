@@ -151,6 +151,7 @@ class ReleaseStatus(StrEnum):
     FAILED = "FAILED"
     SUPERSEDED = "SUPERSEDED"
     ROLLED_BACK = "ROLLED_BACK"
+    RETIRED = "RETIRED"
 
 
 class AppRelease(Base):
@@ -159,7 +160,7 @@ class AppRelease(Base):
         UniqueConstraint("slug", "version", name="uq_app_releases_slug_version"),
         CheckConstraint(
             "status IN ('PENDING_APPROVAL', 'APPROVED', 'DEPLOYING', 'LIVE', "
-            "'FAILED', 'SUPERSEDED', 'ROLLED_BACK')",
+            "'FAILED', 'SUPERSEDED', 'ROLLED_BACK', 'RETIRED')",
             name="ck_app_releases_status",
         ),
         Index("ix_app_releases_slug", "slug"),

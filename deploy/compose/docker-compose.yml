@@ -1,6 +1,30 @@
 name: eos-skinfactory
 
 services:
+  # Traefik no lee subdirectorios del proveedor `directory` y no se puede montar
+  # un archivo dentro de un volumen de solo lectura: este init copia la
+  # configuración embebida (eos.yml) a la raíz del volumen que Traefik vigila,
+  # junto a las rutas de las apps (que escribe eos-deployer).
+  traefik-routes-init:
+    image: traefik:v3.3
+    user: "0:0"
+    entrypoint: ["sh", "-c", "cp /eos-dynamic.yml /routes/eos.yml && chmod 0644 /routes/eos.yml"]
+    volumes:
+      - app_routes:/routes
+    configs:
+      - source: traefik_dynamic
+        target: /eos-dynamic.yml
+    network_mode: none
+    restart: "no"
+    mem_limit: 16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      # el directorio puede ser de eos-deployer (UID 10001) tras su init
+      - DAC_OVERRIDE
+
   traefik:
     image: traefik:v3.3
     networks:
@@ -13,15 +37,15 @@ services:
     user: "65532:65532"
     volumes:
       # Una ruta por app, escrita solo por eos-deployer; Traefik la lee.
-      - app_routes:/etc/traefik/dynamic/apps:ro
+      - app_routes:/etc/traefik/dynamic:ro
     # Configuración embebida para que el stack funcione también desde Portainer,
     # donde los archivos del repositorio no se pueden montar como bind mounts.
     configs:
       - source: traefik_static
         target: /etc/traefik/traefik.yml
-      - source: traefik_dynamic
-        target: /etc/traefik/dynamic/eos.yml
     depends_on:
+      traefik-routes-init:
+        condition: service_completed_successfully
       api:
         condition: service_healthy
       ui:
@@ -334,8 +358,44 @@ services:
       - no-new-privileges:true
 
   # --- Fase 3: despliegue de apps (perfil "apps", desactivado por defecto) ---
-  # ADR-0003 sigue "Propuesto": aquí NO se monta el socket de Docker. El servicio
-  # habla con un proxy de socket (EOS_DOCKER_HOST) que se añadirá al aceptar el ADR.
+  # ADR-0003 (aceptado): eos-deployer no monta el socket; habla con un proxy que
+  # solo permite contenedores, imágenes, build, volúmenes y redes. El control fino
+  # (sin privileged ni bind mounts) está en el código de eos_deployer.spec.
+  docker-socket-proxy:
+    profiles: ["apps"]
+    image: ${EOS_DOCKER_PROXY_IMAGE:-tecnativa/docker-socket-proxy:0.3.0}
+    environment:
+      CONTAINERS: "1"
+      IMAGES: "1"
+      BUILD: "1"
+      VOLUMES: "1"
+      NETWORKS: "1"
+      POST: "1"
+      DELETE: "1"
+      EXEC: "0"
+      SWARM: "0"
+      SECRETS: "0"
+      PLUGINS: "0"
+      SYSTEM: "0"
+      COMMIT: "0"
+      INFO: "0"
+      AUTH: "0"
+      SERVICES: "0"
+      TASKS: "0"
+      NODES: "0"
+      CONFIGS: "0"
+      DISTRIBUTION: "0"
+      SESSION: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - docker_proxy
+    mem_limit: 64m
+    cpus: 0.25
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
   eos-deployer-init:
     profiles: ["apps"]
     image: ${EOS_DEPLOYER_IMAGE:-eos-deployer:local}
@@ -370,9 +430,12 @@ services:
       - app_routes:/etc/eos/app-routes
     networks:
       - backend
+      - docker_proxy
     depends_on:
       eos-deployer-init:
         condition: service_completed_successfully
+      docker-socket-proxy:
+        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8002/livez', timeout=3)"]
       interval: 15s
@@ -401,6 +464,9 @@ networks:
   # eos-deployer. Traefik se une para llegar a ellas; las apps no ven backend.
   apps_net:
     name: apps_net
+    internal: true
+  # Solo eos-deployer y el proxy del socket de Docker (ADR-0003).
+  docker_proxy:
     internal: true
   redis_internal:
     internal: true

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 type ChatMessage = {
@@ -103,13 +104,18 @@ export default function Home() {
           </p>
           <h1 className="mt-1 text-2xl font-semibold text-white">EOS Core</h1>
         </div>
-        <button
-          className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 transition hover:border-cyan-500 hover:text-white"
-          onClick={startNewConversation}
-          type="button"
-        >
-          Nueva conversación
-        </button>
+        <div className="flex items-center gap-3">
+          <Link className="text-sm text-slate-300 hover:text-white" href="/apps">
+            Apps
+          </Link>
+          <button
+            className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 transition hover:border-cyan-500 hover:text-white"
+            onClick={startNewConversation}
+            type="button"
+          >
+            Nueva conversación
+          </button>
+        </div>
       </header>
 
       <section

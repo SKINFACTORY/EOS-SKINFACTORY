@@ -47,3 +47,10 @@ def write_route(routes_dir: Path, manifest: DeploymentManifest, container: str) 
     temporary.write_text(render_route(manifest, container), encoding="utf-8")
     os.replace(temporary, target)
     return target
+
+
+def remove_route(routes_dir: Path, slug: str) -> None:
+    """Quita la ruta de una app (solo ``<slug>.yml``; nunca eos.yml)."""
+    if slug == "eos":
+        raise ValueError("slug is reserved")
+    (routes_dir / f"{slug}.yml").unlink(missing_ok=True)

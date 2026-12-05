@@ -28,6 +28,7 @@ _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 _VOLUME_SUFFIX = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
 _HOST_LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
+RESERVED_SLUGS = frozenset({"eos"})
 Slug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN)]
 Sha256Ref = Annotated[str, StringConstraints(pattern=SHA256_PATTERN)]
 TemplateName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{1,30}$")]
@@ -104,6 +105,14 @@ class DeploymentManifest(_Strict):
     no_new_privileges: Literal[True] = True
     network: Literal["apps_net"] = "apps_net"
     published_ports: Annotated[list[int], Field(max_length=0)] = []
+
+    @model_validator(mode="after")
+    def _slug_is_not_reserved(self) -> "DeploymentManifest":
+        # `eos.yml` es la configuración del plano de control de Traefik y comparte
+        # directorio con las rutas de las apps (`<slug>.yml`).
+        if self.slug in RESERVED_SLUGS:
+            raise ValueError("slug is reserved")
+        return self
 
     @model_validator(mode="after")
     def _check(self) -> Self:

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from eos_core.apps.manifest import DeploymentManifest
-from eos_deployer.routes import write_route
+from eos_deployer.routes import remove_route, write_route
 from eos_deployer.spec import APP_LABEL, ContainerSpec
 
 APPS_NETWORK = "apps_net"
@@ -116,3 +116,15 @@ class DockerRuntime:
         container.stop(timeout=10)
         # v=False: no se eliminan volúmenes asociados al contenedor.
         container.remove(v=False)
+
+    def retire(self, slug: str) -> list[str]:
+        """Quita contenedores y ruta de la app; conserva los volúmenes."""
+        removed: list[str] = []
+        for container in self._client.containers.list(
+            all=True, filters={"label": f"{APP_LABEL}={slug}"}
+        ):
+            name = str(container.name)
+            self.stop_and_remove(name)
+            removed.append(name)
+        remove_route(self._routes_dir, slug)
+        return removed

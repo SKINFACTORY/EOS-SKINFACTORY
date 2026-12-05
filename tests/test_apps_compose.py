@@ -30,8 +30,28 @@ class AppsComposeTests(unittest.TestCase):
         self.assertIn("no-new-privileges:true", deployer["security_opt"])
         self.assertEqual(deployer["cap_drop"], ["ALL"])
         self.assertNotIn("ports", deployer)
-        self.assertEqual(set(deployer["networks"]), {"backend"})
+        self.assertEqual(set(deployer["networks"]), {"backend", "docker_proxy"})
         self.assertTrue(deployer["environment"]["DOCKER_HOST"].startswith("tcp://"))
+
+    def test_only_the_proxy_mounts_the_socket_read_only_with_a_narrow_api(self) -> None:
+        services = self.apps["services"]
+        holders = {
+            n for n, v in services.items() if "docker.sock" in json.dumps(v)
+        }
+        self.assertEqual(holders, {"docker-socket-proxy", "eos-sandbox"})
+        proxy = services["docker-socket-proxy"]
+        self.assertTrue(all(v["read_only"] for v in proxy["volumes"]))
+        self.assertNotIn("ports", proxy)
+        self.assertEqual(set(proxy["networks"]), {"docker_proxy"})
+        for denied in ("EXEC", "SWARM", "SECRETS", "PLUGINS", "SYSTEM", "COMMIT"):
+            self.assertEqual(proxy["environment"][denied], "0", denied)
+        for allowed in ("CONTAINERS", "IMAGES", "BUILD", "VOLUMES", "NETWORKS"):
+            self.assertEqual(proxy["environment"][allowed], "1", allowed)
+        self.assertTrue(self.apps["networks"]["docker_proxy"]["internal"])
+        deployer = services["eos-deployer"]
+        self.assertIn("docker_proxy", deployer["networks"])
+        members = [n for n, v in services.items() if "docker_proxy" in v.get("networks", {})]
+        self.assertEqual(sorted(members), ["docker-socket-proxy", "eos-deployer"])
 
     def test_only_deployer_init_writes_route_permissions(self) -> None:
         init = self.apps["services"]["eos-deployer-init"]
@@ -43,7 +63,7 @@ class AppsComposeTests(unittest.TestCase):
         traefik = self.default["services"]["traefik"]
         self.assertIn("apps_net", traefik["networks"])
         mounts = {v["target"]: v for v in traefik["volumes"]}
-        routes = mounts["/etc/traefik/dynamic/apps"]
+        routes = mounts["/etc/traefik/dynamic"]
         self.assertEqual(routes["source"], "app_routes")
         self.assertTrue(routes["read_only"])
         static = self.default["configs"]["traefik_static"]["content"]

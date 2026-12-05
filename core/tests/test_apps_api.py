@@ -33,6 +33,9 @@ class Deployer:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         assert request.headers["X-EOS-Deployer-Token"] == "deployer-secret"
+        if request.method == "DELETE":
+            self.requests.append({"retire": request.url.path})
+            return httpx.Response(200, json={"removed": ["eos-app-mi-app-v1"]})
         self.requests.append(json.loads(request.content))
         return httpx.Response(200, json=self.outcome)
 
@@ -214,4 +217,27 @@ def test_rollback_without_previous_release_is_conflict(env: Env) -> None:
     assert response.status_code == 409
     assert (
         env.client.post("/api/apps/otra/rollback", headers=APPROVE).status_code == 409
+    )
+
+
+def test_retire_requires_human_and_a_live_release(env: Env) -> None:
+    assert env.client.post("/api/apps/mi-app/retire").status_code == 401
+    assert (
+        env.client.post("/api/apps/mi-app/retire", headers=APPROVE).status_code == 409
+    )
+    assert env.deployer.requests == []
+
+
+def test_retire_removes_the_app_and_keeps_an_audit_trail(env: Env) -> None:
+    release = env.propose()
+    env.approve(release)
+    response = env.client.post("/api/apps/mi-app/retire", headers=APPROVE)
+    assert response.status_code == 200
+    assert response.json()["status"] == "RETIRED"
+    assert env.status(release) == "RETIRED"
+    assert env.deployer.requests[-1] == {"retire": "/deployments/mi-app"}
+    assert "release.retired_by_human" in [e.event_type for e in env.events()]
+    # una app retirada ya no tiene release en línea
+    assert (
+        env.client.post("/api/apps/mi-app/retire", headers=APPROVE).status_code == 409
     )

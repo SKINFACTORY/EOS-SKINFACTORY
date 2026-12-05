@@ -36,6 +36,10 @@ class FakeRuntime:
     def stop_and_remove(self, name: str) -> None:
         self.calls.append(("stop", name))
 
+    def retire(self, slug: str) -> list[str]:
+        self.calls.append(("retire", slug))
+        return [f"eos-app-{slug}-v1"]
+
     def running_container(self, slug: str, *, exclude: str | None = None) -> str | None:
         return self.previous
 
@@ -133,3 +137,20 @@ def test_unknown_template_is_404() -> None:
         "/deployments", json=body(manifest), headers=headers()
     )
     assert response.status_code == 404
+
+
+def test_retire_requires_token_and_a_valid_slug() -> None:
+    runtime = FakeRuntime()
+    api = client(runtime)
+    assert api.delete("/deployments/mi-app").status_code == 401
+    assert api.delete("/deployments/eos", headers=headers()).status_code == 422
+    assert api.delete("/deployments/Mala_Slug", headers=headers()).status_code == 422
+    assert not [c for c in runtime.calls if c[0] == "retire"]
+
+
+def test_retire_removes_containers_of_the_slug() -> None:
+    runtime = FakeRuntime()
+    response = client(runtime).delete("/deployments/mi-app", headers=headers())
+    assert response.status_code == 200
+    assert response.json() == {"removed": ["eos-app-mi-app-v1"]}
+    assert ("retire", "mi-app") in runtime.calls
