@@ -253,6 +253,14 @@ def test_docker_transport_failure_is_audited_and_returned_as_502(
     assert [event["outcome"] for event in events] == ["started", "failed"]
 
 
+def test_worker_consumes_the_action_queue(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EOS_REDIS_PASSWORD", "test-only-password")
+    worker_settings = importlib.import_module("eos_worker.worker").WorkerSettings
+    from eos_core.queue import ACTION_QUEUE_NAME
+
+    assert worker_settings.queue_name == ACTION_QUEUE_NAME
+
+
 @pytest.mark.asyncio
 async def test_sensitive_job_result_is_not_logged_or_stored_in_redis(
     monkeypatch: pytest.MonkeyPatch,

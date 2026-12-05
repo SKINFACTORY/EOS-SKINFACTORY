@@ -16,6 +16,7 @@ from eos_api.models import (
     AuditLog,
 )
 from eos_core.llm import ModelUnavailableError
+from eos_core.queue import ACTION_QUEUE_NAME
 from eos_core.schemas import ActionResponse, PlannedCommand, PlanRequest
 from eos_core.settings import CoreSettings
 from eos_core.state import transition
@@ -71,6 +72,7 @@ async def _enqueue_action(
             "process_action",
             str(action.id),
             _job_id=f"action-{action.id}",
+            _queue_name=ACTION_QUEUE_NAME,
         )
     except Exception:
         transition(action.status, ActionStatus.FAILED)
