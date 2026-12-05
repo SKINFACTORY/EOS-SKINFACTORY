@@ -28,6 +28,7 @@ eos-adopt-schema = "eos_api.schema_adoption:main"
 [project.optional-dependencies]
 dev = [
     "aiosqlite>=0.20,<1",
+    "argon2-cffi>=25.1,<26",
     "mypy>=1.14,<2",
     "pytest>=8.3,<9",
     "pytest-asyncio>=0.25,<1",

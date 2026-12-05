@@ -1,6 +1,6 @@
 # Fase 3: generación y despliegue automático de apps web
 
-**Estado: diseño. Solo está implementado el entregable 1 (ver «Entregables»).** Este documento
+**Estado: diseño. Están implementados los entregables 1 y 2 (ver «Entregables»).** Este documento
 fija el alcance, la arquitectura y los criterios de aceptación antes de escribir
 código. Lo implementado hasta hoy está en [phase-2.md](phase-2.md).
 
@@ -178,6 +178,18 @@ Verificables con un script `scripts/verify_phase3.sh` análogo al de la Fase 2:
    argumento); al exponerlo habrá que evitar el contenido en claro en
    `audit_logs`. No se ha ejecutado todavía dentro del contenedor sandbox.
 2. Esquema del manifiesto, plantilla «web con login» y su suite de tests.
+   **Hecho**: `eos_core.apps.manifest` (modelo Pydantic estricto e inmutable con
+   hash canónico; el endurecimiento es `Literal`, no configurable; sin secretos
+   en `env`; volúmenes con nombre bajo `/data`; imagen, host y volúmenes ligados
+   al `slug`), `eos_core.apps.templates` (carga de `template.json`, hash del
+   código y `manifest_from_template`) y `templates/web-login/` (FastAPI, argon2id,
+   cookie `HttpOnly`/`SameSite=Lax`/`Secure` por defecto, bloqueo tras 5 fallos,
+   SQLite en `/data`, `requirements.txt` con hashes y `Dockerfile` no-root).
+   **No verificado**: el `Dockerfile` no se ha construido ni la app se ha
+   ejecutado en contenedor (sin daemon de Docker en el entorno de desarrollo);
+   ni el planificador ni nada en `eos-core` usa aún el manifiesto. Con HTTP local
+   (sin TLS) la cookie `Secure` no viaja: el despliegue tendrá que pasar
+   `cookie_secure=false` de forma explícita y visible en el manifiesto aprobado.
 3. ADR del acceso a Docker de `eos-deployer` y el servicio mínimo.
 4. Migración de tablas y endpoints `/api/apps/...`.
 5. Traefik con proveedor `directory` y rutas por app.

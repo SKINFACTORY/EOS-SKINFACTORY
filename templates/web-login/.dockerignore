@@ -1,0 +1,6 @@
+tests
+pytest.ini
+requirements.in
+template.json
+**/__pycache__
+.pytest_cache

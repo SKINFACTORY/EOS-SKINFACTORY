@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{TITLE}}</title>
+</head>
+<body>
+  <main>
+    <h1>{{TITLE}}</h1>
+    <form id="auth" autocomplete="on">
+      <label>Usuario <input name="username" autocomplete="username" required minlength="3" maxlength="32"></label>
+      <label>Contraseña <input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"></label>
+      <button type="submit" data-action="login">Entrar</button>
+      <button type="submit" data-action="register">Crear cuenta</button>
+    </form>
+    <section id="session" hidden>
+      <p>Sesión iniciada como <strong id="who"></strong></p>
+      <button id="logout" type="button">Salir</button>
+    </section>
+    <p id="message" role="status"></p>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
