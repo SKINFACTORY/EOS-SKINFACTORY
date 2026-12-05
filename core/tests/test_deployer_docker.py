@@ -98,6 +98,8 @@ def client() -> Iterator[Any]:
         connection = docker.from_env()
         connection.ping()
     except Exception:  # noqa: BLE001
+        if os.environ.get("EOS_REQUIRE_DOCKER"):
+            pytest.fail("EOS_REQUIRE_DOCKER is set but no Docker daemon is available")
         pytest.skip("no Docker daemon available")
     yield connection
     connection.close()

@@ -82,6 +82,15 @@ class DockerRuntime:
     def switch_route(self, manifest: DeploymentManifest, container: str) -> None:
         write_route(self._routes_dir, manifest, container)
 
+    def running_container(self, slug: str, *, exclude: str | None = None) -> str | None:
+        """Contenedor en marcha de la app (release anterior), si existe."""
+        for container in self._client.containers.list(
+            filters={"label": f"{APP_LABEL}={slug}"}
+        ):
+            if container.name != exclude:
+                return str(container.name)
+        return None
+
     def stop_and_remove(self, name: str) -> None:
         container = self._client.containers.get(name)
         if APP_LABEL not in (container.labels or {}):

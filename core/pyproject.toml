@@ -49,6 +49,10 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "A", "C4", "T20"]
 
+[tool.ruff.lint.isort]
+# El paquete "app" de las plantillas (templates/*/app) se trata como propio.
+known-first-party = ["app"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true

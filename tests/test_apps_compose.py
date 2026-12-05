@@ -1,0 +1,64 @@
+import json
+import subprocess
+import unittest
+from pathlib import Path
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+
+
+def compose_config(*extra: str) -> dict:
+    result = subprocess.run(
+        ["docker", "compose", *extra, "config", "--format", "json"],
+        cwd=REPOSITORY_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return json.loads(result.stdout)
+
+
+class AppsComposeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.default = compose_config()
+        cls.apps = compose_config("--profile", "apps")
+
+    def test_deployer_is_opt_in_and_never_mounts_the_docker_socket(self) -> None:
+        self.assertNotIn("eos-deployer", self.default["services"])
+        deployer = self.apps["services"]["eos-deployer"]
+        self.assertNotIn("docker.sock", json.dumps(deployer))
+        self.assertIn("no-new-privileges:true", deployer["security_opt"])
+        self.assertEqual(deployer["cap_drop"], ["ALL"])
+        self.assertNotIn("ports", deployer)
+        self.assertEqual(set(deployer["networks"]), {"backend"})
+        self.assertTrue(deployer["environment"]["DOCKER_HOST"].startswith("tcp://"))
+
+    def test_only_deployer_init_writes_route_permissions(self) -> None:
+        init = self.apps["services"]["eos-deployer-init"]
+        self.assertEqual(init["cap_add"], ["CHOWN"])
+        self.assertEqual(init["cap_drop"], ["ALL"])
+        self.assertEqual(init["network_mode"], "none")
+
+    def test_traefik_reads_app_routes_read_only_and_joins_apps_net(self) -> None:
+        traefik = self.default["services"]["traefik"]
+        self.assertIn("apps_net", traefik["networks"])
+        mounts = {v["target"]: v for v in traefik["volumes"]}
+        routes = mounts["/etc/traefik/dynamic/apps"]
+        self.assertEqual(routes["source"], "app_routes")
+        self.assertTrue(routes["read_only"])
+        static = self.default["configs"]["traefik_static"]["content"]
+        self.assertIn("directory: /etc/traefik/dynamic", static)
+        self.assertNotIn("filename:", static)
+
+    def test_apps_net_is_internal_and_backend_services_do_not_join_it(self) -> None:
+        self.assertTrue(self.default["networks"]["apps_net"]["internal"])
+        members = {
+            name
+            for name, service in self.apps["services"].items()
+            if "apps_net" in service.get("networks", {})
+        }
+        self.assertEqual(members, {"traefik"})
+
+
+if __name__ == "__main__":
+    unittest.main()
