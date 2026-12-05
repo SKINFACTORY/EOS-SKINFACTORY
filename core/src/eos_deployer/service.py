@@ -4,6 +4,7 @@ El adaptador real contra el proxy de socket Docker queda pendiente del ADR-0003;
 aquí solo hay lógica verificable sin Docker.
 """
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,11 +51,15 @@ class Deployer:
         max_total_memory_mb: int,
         audit: AuditSink,
         health_timeout_s: int = 60,
+        drain_s: float = 0.0,
     ) -> None:
         self._runtime = runtime
         self._max_total_memory_mb = max_total_memory_mb
         self._audit = audit
         self._health_timeout_s = health_timeout_s
+        # Traefik recarga las rutas de forma asíncrona: se espera antes de parar la
+        # release anterior para no devolver 502 a peticiones en vuelo.
+        self._drain_s = drain_s
 
     def deploy(
         self,
@@ -105,6 +110,8 @@ class Deployer:
         # Solo ahora se para la release anterior: ante fallo antes de este punto
         # la anterior sigue sirviendo. Los volúmenes de datos no se tocan.
         if previous_container and previous_container != spec.name:
+            if self._drain_s > 0:
+                time.sleep(self._drain_s)
             self._cleanup(previous_container)
         self._audit("deployment.live", {"slug": manifest.slug, "hash": manifest_hash})
         return DeploymentResult(DeploymentState.LIVE)

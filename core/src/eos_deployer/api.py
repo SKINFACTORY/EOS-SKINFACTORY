@@ -41,6 +41,7 @@ class DeployerSettings(BaseSettings):
     routes_dir: Path = Path("/etc/eos/app-routes")
     max_total_memory_mb: int = 1536
     health_timeout_s: int = 90
+    drain_s: float = 5.0
 
 
 class DeployRequest(BaseModel):
@@ -104,6 +105,7 @@ def create_app(
                     max_total_memory_mb=config.max_total_memory_mb,
                     audit=_audit,
                     health_timeout_s=config.health_timeout_s,
+                    drain_s=config.drain_s,
                 ),
             )
         return parts["p"]

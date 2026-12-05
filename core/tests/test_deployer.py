@@ -311,3 +311,28 @@ def test_policy_functions_report_stable_codes() -> None:
     with pytest.raises(PolicyError):
         check_memory_budget(target, 900, 1024)
     check_memory_budget(target, 832, 1024)
+
+
+def test_previous_release_is_stopped_only_after_the_drain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runtime = FakeRuntime()
+    monkeypatch.setattr(
+        "eos_deployer.service.time.sleep",
+        lambda seconds: runtime.calls.append(("sleep", str(seconds))),
+    )
+    target = manifest()
+    result = Deployer(
+        runtime, max_total_memory_mb=1024, audit=lambda *_: None, drain_s=3.0
+    ).deploy(
+        target,
+        approved_hash=target.manifest_hash(),
+        source_dir=Path("/src"),
+        previous_container="eos-app-mi-app-v1",
+    )
+    assert result.state is DeploymentState.LIVE
+    assert runtime.calls[-3:] == [
+        ("switch_route", "eos-app-mi-app-v2"),
+        ("sleep", "3.0"),
+        ("stop_and_remove", "eos-app-mi-app-v1"),
+    ]
