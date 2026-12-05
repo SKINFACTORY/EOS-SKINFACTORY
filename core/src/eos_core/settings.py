@@ -22,6 +22,12 @@ class CoreSettings(BaseSettings):
     llm_api_key: SecretStr | None = None
     llm_timeout_seconds: float = 90.0
     llm_max_tokens: int = 256
+    # Fase 3. Sin URL del deployer, aprobar un despliegue responde 503.
+    deployer_url: str = ""
+    deployer_token: SecretStr = SecretStr("")
+    templates_dir: str = "/opt/eos/templates"
+    apps_domain: str = "apps.local"
+    deployer_timeout_seconds: float = 900.0
 
     @model_validator(mode="after")
     def require_external_provider_key(self) -> "CoreSettings":

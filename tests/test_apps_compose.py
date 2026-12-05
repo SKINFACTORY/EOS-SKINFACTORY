@@ -50,6 +50,13 @@ class AppsComposeTests(unittest.TestCase):
         self.assertIn("directory: /etc/traefik/dynamic", static)
         self.assertNotIn("filename:", static)
 
+    def test_apps_api_is_routed_to_eos_core_before_the_generic_api(self) -> None:
+        dynamic = self.default["configs"]["traefik_dynamic"]["content"]
+        self.assertIn("PathPrefix(`/api/actions`) || PathPrefix(`/api/apps`)", dynamic)
+        environment = self.default["services"]["eos-core"]["environment"]
+        self.assertIn("EOS_DEPLOYER_URL", environment)
+        self.assertNotIn("docker.sock", json.dumps(self.default["services"]["eos-core"]))
+
     def test_apps_net_is_internal_and_backend_services_do_not_join_it(self) -> None:
         self.assertTrue(self.default["networks"]["apps_net"]["internal"])
         members = {
