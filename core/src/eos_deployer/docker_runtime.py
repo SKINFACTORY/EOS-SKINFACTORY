@@ -68,6 +68,7 @@ class DockerRuntime:
 
     def wait_healthy(self, name: str, timeout_s: int) -> bool:
         self.last_failure = ""
+        state: dict[str, Any] = {}
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             state = self._client.api.inspect_container(name)["State"]
