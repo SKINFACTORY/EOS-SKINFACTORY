@@ -243,11 +243,19 @@ def _services(project: str, image: str) -> dict[str, dict[str, str]]:
     content = result.stdout.strip()
     if not content:
         return services
-    rows = (
-        json.loads(content)
-        if content.startswith("[")
-        else [json.loads(line) for line in content.splitlines()]
-    )
+    decoder = json.JSONDecoder()
+    rows: list[dict[str, str]] = []
+    position = 0
+    try:
+        while position < len(content):
+            value, position = decoder.raw_decode(content, position)
+            rows.extend(value if isinstance(value, list) else [value])
+            while position < len(content) and content[position].isspace():
+                position += 1
+    except json.JSONDecodeError as error:
+        raise RuntimeError(
+            f"Cannot parse 'docker compose ps' output: {content[:300]!r}"
+        ) from error
     for row in rows:
         services[row["Service"]] = row
     return services
