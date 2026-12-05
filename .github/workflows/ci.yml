@@ -127,7 +127,7 @@ jobs:
     env:
       REDIS_PASSWORD: ci-${{ github.run_id }}
       POSTGRES_PASSWORD: ci-postgres-password
-      EOS_APP_PASSWORD: ci-app-password-0123456789abcdef
+      EOS_APP_PASSWORD: 0123456789abcdef0123456789abcdef0123
       EOS_APPROVAL_TOKEN: ci-approval-token-live-0123456789abcdef
       EOS_DEPLOYER_TOKEN: ci-deployer-token-live-0123456789abcdef
       EOS_VERIFY_LIVE: "1"
