@@ -118,3 +118,26 @@ jobs:
       - run: sh scripts/verify_phase3.sh
       - run: docker compose build api eos-core eos-worker eos-sandbox ui postgres
       - run: docker compose --profile apps build eos-deployer
+
+  # Verificación en vivo de la Fase 3 (ADR-0003): stack real con proxy de socket,
+  # Traefik con proveedor `directory`, despliegue/redespliegue/rollback de una app.
+  apps-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      REDIS_PASSWORD: ci-${{ github.run_id }}
+      POSTGRES_PASSWORD: ci-postgres-password
+      EOS_APP_PASSWORD: ci-app-password-0123456789abcdef
+      EOS_APPROVAL_TOKEN: ci-approval-token-live-0123456789abcdef
+      EOS_DEPLOYER_TOKEN: ci-deployer-token-live-0123456789abcdef
+      EOS_VERIFY_LIVE: "1"
+      EOS_VERIFY_SKIP_RAM: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --profile apps build api eos-core ui eos-deployer
+      - run: docker compose --profile apps up -d --wait --no-deps postgres redis
+      - run: docker compose --profile apps up -d --wait --no-deps api eos-core ui docker-socket-proxy eos-deployer
+      - run: docker compose --profile apps up -d --wait --no-deps traefik
+      - run: sh scripts/verify_phase3.sh
+      - if: failure()
+        run: docker compose --profile apps logs --no-color --tail=80

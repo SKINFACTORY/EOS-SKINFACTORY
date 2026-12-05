@@ -96,6 +96,10 @@ app -c "$COOKIES" -H "Content-Type: application/json" -d '{"username":"verify","
 [ "$(api "$BASE/api/apps/releases/$R2" | json "['status']")" = ROLLED_BACK ] || fail "la release 2 debería estar ROLLED_BACK"
 ok "rollback devuelve la release 1 sin perder datos"
 
-sh "$ROOT/scripts/verify_phase2.sh" || fail "presupuesto de RAM del plano de control"
-ok "plano de control por debajo de 3 GB con eos-deployer"
+if [ "${EOS_VERIFY_SKIP_RAM:-0}" = "1" ]; then
+  echo "Comprobación de RAM omitida (EOS_VERIFY_SKIP_RAM=1; requiere Ollama)."
+else
+  sh "$ROOT/scripts/verify_phase2.sh" || fail "presupuesto de RAM del plano de control"
+  ok "plano de control por debajo de 3 GB con eos-deployer"
+fi
 echo "Fase 3: verificación en vivo completada."
