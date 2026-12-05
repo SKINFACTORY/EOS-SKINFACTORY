@@ -149,4 +149,5 @@ jobs:
           docker compose --profile apps exec -T traefik sh -c 'ls -R /etc/traefik/dynamic; cat /etc/traefik/dynamic/apps/*.yml' || true
           docker compose --profile apps logs --no-color --tail=60 traefik
           docker ps -a --format '{{.Names}} {{.Status}}'
-          curl -si -H "Host: verify.apps.local" http://127.0.0.1:8080/api/me | head -12 || true
+          slug=$(docker ps --filter label=eos.app --format '{{.Names}}' | head -1 | sed 's/^eos-app-//; s/-v[0-9]*$//')
+          for path in / /api/me /app.js; do curl -si -H "Host: $slug.apps.local" "http://127.0.0.1:8080$path" | head -8; echo ---; done || true
