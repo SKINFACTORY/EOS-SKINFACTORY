@@ -72,7 +72,13 @@ deploy_release() { # devuelve el id
 app() { curl -fsS -H "Host: $HOST" "$@"; }
 
 R1=$(deploy_release); ok "release 1 en línea ($SLUG)"
-[ "$(app -o /dev/null -w '%{http_code}' "$BASE/healthz")" = 200 ] || fail "healthz de la app vía Traefik"
+# Traefik recarga las rutas de forma asíncrona: /api/me sin sesión da 401 en la app
+# (y 404 en el panel mientras la ruta aún no está cargada).
+i=0
+until [ "$(app -o /dev/null -w '%{http_code}' "$BASE/api/me" || true)" = 401 ]; do
+  i=$((i + 1)); [ $i -lt 30 ] || fail "Traefik no enruta el host $HOST a la app"
+  sleep 1
+done
 ok "la app responde por Traefik (host $HOST)"
 app -H "Content-Type: application/json" -d '{"username":"verify","password":"clave-de-verificacion-1"}' "$BASE/api/register" >/dev/null || fail "registro"
 app -c "$COOKIES" -H "Content-Type: application/json" -d '{"username":"verify","password":"clave-de-verificacion-1"}' "$BASE/api/login" >/dev/null || fail "login"
