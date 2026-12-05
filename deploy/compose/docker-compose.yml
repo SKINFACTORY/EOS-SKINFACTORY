@@ -1,6 +1,24 @@
 name: eos-skinfactory
 
 services:
+  # Traefik no lee subdirectorios del proveedor `directory`: las rutas de las apps
+  # van en la raíz del directorio vigilado, y eos.yml (configuración embebida) se
+  # monta encima de un archivo ya existente, porque no se puede crear un punto de
+  # montaje dentro de un volumen de solo lectura.
+  traefik-routes-init:
+    image: traefik:v3.3
+    user: "0:0"
+    entrypoint: ["sh", "-c", "touch /routes/eos.yml"]
+    volumes:
+      - app_routes:/routes
+    network_mode: none
+    restart: "no"
+    mem_limit: 16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
   traefik:
     image: traefik:v3.3
     networks:
@@ -22,6 +40,8 @@ services:
       - source: traefik_dynamic
         target: /etc/traefik/dynamic/eos.yml
     depends_on:
+      traefik-routes-init:
+        condition: service_completed_successfully
       api:
         condition: service_healthy
       ui:
