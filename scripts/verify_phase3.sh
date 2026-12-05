@@ -81,8 +81,8 @@ ok "registro, login y sesión"
 
 C1="eos-app-$SLUG-v1"
 if docker inspect "$C1" >/dev/null 2>&1; then
-  docker inspect "$C1" --format '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Privileged}} {{json .HostConfig.CapDrop}} {{len .NetworkSettings.Ports}}' \
-    | grep -q '^10001 true false \["ALL"\] 0$' || fail "endurecimiento del contenedor $C1"
+  hardening=$(docker inspect "$C1" --format '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Privileged}} {{json .HostConfig.CapDrop}} {{len .HostConfig.PortBindings}}')
+  [ "$hardening" = '10001 true false ["ALL"] 0' ] || fail "endurecimiento del contenedor $C1: $hardening"
   ok "contenedor: usuario 10001, raíz de solo lectura, sin privilegios, cap_drop ALL, sin puertos publicados"
 fi
 
