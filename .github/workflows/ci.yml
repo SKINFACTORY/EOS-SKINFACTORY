@@ -64,7 +64,7 @@ jobs:
         run: python -m alembic upgrade head
       - run: ruff check .
       - run: ruff format --check .
-      - run: mypy --strict src/eos_api src/eos_core src/eos_worker
+      - run: mypy --strict src/eos_api src/eos_core src/eos_deployer src/eos_worker
       - run: pytest
 
   ui:

@@ -53,7 +53,7 @@ select = ["E", "F", "I", "UP", "B", "A", "C4", "T20"]
 python_version = "3.12"
 strict = true
 mypy_path = "src"
-packages = ["eos_api", "eos_core", "eos_worker"]
+packages = ["eos_api", "eos_core", "eos_deployer", "eos_worker"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
