@@ -31,6 +31,7 @@ class DockerRuntime:
         self._client = client
         self._routes_dir = routes_dir
         self._poll_interval_s = poll_interval_s
+        self.last_failure = ""
 
     def ensure_network(self) -> None:
         """Red de las apps: interna, sin salida a internet."""
@@ -66,18 +67,34 @@ class DockerRuntime:
         container.start()
 
     def wait_healthy(self, name: str, timeout_s: int) -> bool:
+        self.last_failure = ""
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             state = self._client.api.inspect_container(name)["State"]
             if not state.get("Running"):
+                self.last_failure = self._diagnostics(name, state)
                 return False
             status = state.get("Health", {}).get("Status")
             if status == "healthy":
                 return True
             if status == "unhealthy":
+                self.last_failure = self._diagnostics(name, state)
                 return False
             time.sleep(self._poll_interval_s)
+        self.last_failure = self._diagnostics(name, state)
         return False
+
+    def _diagnostics(self, name: str, state: dict[str, Any]) -> str:
+        """Estado, log de salud y cola de logs del contenedor (solo para depurar)."""
+        health = state.get("Health", {}).get("Log", [])[-2:]
+        try:
+            logs = self._client.api.logs(name, tail=20).decode(errors="replace")
+        except Exception as error:  # noqa: BLE001
+            logs = f"<sin logs: {error}>"
+        summary = {
+            k: state.get(k) for k in ("Status", "ExitCode", "Error", "OOMKilled")
+        }
+        return f"state={summary} health={health} logs={logs!r}"
 
     def switch_route(self, manifest: DeploymentManifest, container: str) -> None:
         write_route(self._routes_dir, manifest, container)
