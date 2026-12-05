@@ -77,7 +77,7 @@ def test_any_change_alters_the_approval_hash(changes: dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize(
-    "slug", ["ab", "-abc", "abc-", "ABC", "a_b_c", "a" * 33, "a b"]
+    "slug", ["eos", "ab", "-abc", "abc-", "ABC", "a_b_c", "a" * 33, "a b"]
 )
 def test_invalid_slugs_are_rejected(slug: str) -> None:
     with pytest.raises(ValidationError):
