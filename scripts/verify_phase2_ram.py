@@ -261,14 +261,19 @@ def _services(project: str, image: str) -> dict[str, dict[str, str]]:
     return services
 
 
-def _wait_healthy(project: str, image: str, timeout: int) -> None:
+def _wait_healthy(
+    project: str,
+    image: str,
+    timeout: int,
+    required: tuple[str, ...] = REQUIRED_SERVICES,
+) -> None:
     deadline = time.monotonic() + timeout
-    pending = set(REQUIRED_SERVICES)
+    pending = set(required)
     while time.monotonic() < deadline:
         services = _services(project, image)
         pending = {
             name
-            for name in REQUIRED_SERVICES
+            for name in required
             if name not in services
             or services[name].get("State", "").lower() != "running"
             or services[name].get("Health", "").lower() != "healthy"
@@ -406,6 +411,8 @@ def measure(
         )
         _run(_compose(project, image, "up", "-d", "--build"))
         _wait_healthy(project, image, health_timeout_seconds)
+        # El puerto publicado acepta conexiones antes de que Traefik responda.
+        _wait_healthy(project, image, health_timeout_seconds, ("traefik",))
         action_id = _verify_action_flow(project, image, port, token)
         ollama_status = _wait_ollama_idle(project, image)
         time.sleep(stabilization_seconds)
