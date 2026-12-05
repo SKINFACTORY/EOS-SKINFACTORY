@@ -111,9 +111,9 @@ def _http_json(
     except HTTPError as error:
         return error.code, json.loads(error.read())
     except http.client.HTTPException as error:
-        raise RuntimeError("The EOS Core HTTP request failed") from error
+        raise RuntimeError(f"The EOS Core HTTP request failed: {error!r}") from error
     except OSError as error:
-        raise RuntimeError("The EOS Core endpoint is unavailable") from error
+        raise RuntimeError(f"The EOS Core endpoint is unavailable: {url} {error!r}") from error
 
 
 def _verify_action_flow(project: str, image: str, port: int, token: str) -> str:
