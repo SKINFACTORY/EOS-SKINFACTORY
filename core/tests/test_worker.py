@@ -350,3 +350,8 @@ async def test_sensitive_job_result_is_not_logged_or_stored_in_redis(
     assert worker.log_results is False
     assert not any(operation[0] == "set" for operation in redis_operations)
     assert sensitive_content not in caplog.text
+
+
+def test_sandbox_timeout_tolerates_slow_container_startup() -> None:
+    # Cold container start on the NAS takes ~18s under load.
+    assert sandbox.COMMAND_TIMEOUT_SECONDS >= 60
