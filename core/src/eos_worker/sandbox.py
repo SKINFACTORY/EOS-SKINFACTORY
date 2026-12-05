@@ -20,7 +20,7 @@ from eos_worker.commands import (
 from eos_worker.settings import get_sandbox_settings
 
 OUTPUT_LIMIT_BYTES = 65536
-COMMAND_TIMEOUT_SECONDS = 15
+COMMAND_TIMEOUT_SECONDS = 60
 
 
 class SandboxResponse(BaseModel):
