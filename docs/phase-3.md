@@ -1,6 +1,6 @@
 # Fase 3: generación y despliegue automático de apps web
 
-**Estado: diseño. Están implementados los entregables 1 y 2 y la parte verificable sin Docker del 3 (ver «Entregables»).** Este documento
+**Estado: implementado en código, sin desplegar de extremo a extremo. Faltan el proxy de socket (ADR-0003 *Propuesto*) y la verificación en vivo (ver «Entregables»).** Este documento
 fija el alcance, la arquitectura y los criterios de aceptación antes de escribir
 código. Lo implementado hasta hoy está en [phase-2.md](phase-2.md).
 
@@ -204,14 +204,39 @@ Verificables con un script `scripts/verify_phase3.sh` análogo al de la Fase 2:
    arranque con la spec, healthcheck, cambio de ruta, redespliegue con parada de
    la release anterior, datos del volumen conservados, release no sana retirada
    sin tocar la anterior, y rechazo sin aprobación sin crear nada.
-   **Pendiente**: el servicio HTTP/cola de `eos-deployer`, su imagen y su entrada
-   en Compose, la conexión con el proxy de socket (ADR-0003 sigue *Propuesto*) y
-   la unión de Traefik a `apps_net`. No se ha añadido ningún montaje del socket.
-   La imagen de la plantilla `web-login` sigue sin construirse (sin acceso a
-   registros de imágenes); la prueba real usó una base local con el mismo flujo.
-4. Migración de tablas y endpoints `/api/apps/...`.
-5. Traefik con proveedor `directory` y rutas por app.
-6. Aprobación por manifiesto en la UI, rollback y `verify_phase3.sh`.
+   **Servicio HTTP**: `eos_deployer.api` (`POST /deployments`, token compartido
+   `EOS_DEPLOYER_TOKEN`; sin token el servicio no arranca). El código a construir
+   sale de las plantillas horneadas en la imagen (`deploy/compose/deployer/`) y se
+   compara con `source_hash` y versión del manifiesto aprobado (409 si cambió).
+   En Compose: `eos-deployer-init` (un `chown` del volumen de rutas) y
+   `eos-deployer`, ambos en el perfil `apps` (desactivado por defecto) y **sin
+   montar el socket de Docker**: usan `DOCKER_HOST` hacia un proxy de socket que
+   **no existe aún** (se añadirá al aceptar el ADR-0003).
+   **Pendiente**: ese proxy y probar el servicio dentro de su imagen (no se ha
+   construido aquí). La imagen de la plantilla `web-login` sí se construyó y se
+   ejecutó endurecida en Docker Desktop (arranque, registro, login, sesión, datos
+   en volumen, usuario 10001, raíz de solo lectura, `cap_drop ALL`).
+4. Migración de tablas y endpoints `/api/apps/...`. **Hecho**: migración `0003`
+   (`app_releases`; `app_events` de solo añadir, con propietario `eos_audit_owner`)
+   y, en eos-core, `POST /api/apps` (propone un manifiesto y devuelve su hash),
+   `GET /api/apps`, `GET /api/apps/releases/{id}`, `POST .../approve` (token
+   humano + hash exacto; sin deployer configurado responde 503 sin cambiar nada) y
+   `POST /api/apps/{slug}/rollback` (redespliega la release anterior ya aprobada).
+   Los eventos guardan solo slug, versión, hash, estados y códigos. Probado con
+   SQLite y un deployer simulado; **la migración no se ha ejecutado contra
+   PostgreSQL aquí** (lo hace el CI) ni se han probado los permisos de `app_events`.
+5. Traefik con proveedor `directory` y rutas por app. **Hecho en configuración**:
+   `providers.file.directory` (excluyente con `filename`), control plane en
+   `/etc/traefik/dynamic/eos.yml` y rutas de apps en `/etc/traefik/dynamic/apps`
+   (volumen `app_routes`, solo lectura para Traefik); Traefik se une a `apps_net`
+   (interna). **No verificado con un Traefik real**: que cargue el subdirectorio
+   `apps/`; `verify_phase3.sh` en vivo lo comprueba.
+6. Aprobación por manifiesto en la UI, rollback y `verify_phase3.sh`. **Hecho**:
+   página `/apps` (proponer, ver el manifiesto y su hash, aprobar ese hash,
+   volver a la release anterior; el token solo vive en memoria) y
+   `scripts/verify_phase3.sh` (estático siempre; con `EOS_VERIFY_LIVE=1` ejecuta el
+   flujo completo contra un stack con `--profile apps`). La parte en vivo **no se
+   ha ejecutado**: necesita el proxy de socket.
 
 ## Decisiones abiertas
 

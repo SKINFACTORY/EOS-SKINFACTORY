@@ -115,5 +115,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet
       - run: python3 -m unittest discover -s tests -p 'test_*.py'
+      - run: sh scripts/verify_phase3.sh
       - run: docker compose build api eos-core eos-worker eos-sandbox ui postgres
       - run: docker compose --profile apps build eos-deployer

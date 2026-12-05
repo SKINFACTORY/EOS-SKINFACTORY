@@ -1,0 +1,101 @@
+#!/bin/sh
+# Verificación de la Fase 3 (apps generadas).
+#
+#   scripts/verify_phase3.sh          comprobaciones estáticas (sin Docker en marcha)
+#   EOS_VERIFY_LIVE=1 EOS_APPROVAL_TOKEN=... scripts/verify_phase3.sh
+#                                     además, flujo real contra un stack con
+#                                     `docker compose --profile apps up -d`
+#
+# La parte en vivo despliega apps de prueba (verify-<pid>) y NO las borra: no hay
+# endpoint de borrado todavía; los volúmenes de datos tampoco se eliminan nunca.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+BASE=${EOS_BASE_URL:-http://127.0.0.1:8080}
+DOMAIN=${EOS_APPS_DOMAIN:-apps.local}
+
+fail() { echo "FALLO: $*" >&2; exit 1; }
+ok() { echo "ok: $*"; }
+json() { python3 -c "import json,sys; print(json.load(sys.stdin)$1)"; }
+
+# --- Estático -----------------------------------------------------------------
+cd "$ROOT"
+export REDIS_PASSWORD=${REDIS_PASSWORD:-verify} POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-verify}
+export EOS_APP_PASSWORD=${EOS_APP_PASSWORD:-verify} EOS_APPROVAL_TOKEN=${EOS_APPROVAL_TOKEN:-verify}
+docker compose --profile apps config --quiet || fail "docker compose config"
+ok "compose válido (perfil apps incluido)"
+python3 -m unittest discover -s tests -p 'test_*.py' >/dev/null 2>&1 || fail "tests de compose"
+ok "tests de compose"
+docker compose --profile apps config --format json | python3 -c "
+import json, sys
+services = json.load(sys.stdin)['services']
+bad = [n for n in ('eos-deployer', 'eos-deployer-init', 'eos-core', 'traefik')
+       if 'docker.sock' in json.dumps(services[n])]
+sys.exit(1 if bad else 0)" || fail "un servicio de Fase 3 monta docker.sock"
+ok "eos-deployer, eos-core y traefik no montan docker.sock"
+
+if [ "${EOS_VERIFY_LIVE:-0}" != "1" ]; then
+  echo "Parte en vivo omitida (EOS_VERIFY_LIVE=1 para ejecutarla)."
+  exit 0
+fi
+
+# --- En vivo ------------------------------------------------------------------
+[ -n "${EOS_APPROVAL_TOKEN:-}" ] || fail "EOS_APPROVAL_TOKEN es necesario"
+SLUG="verify-$$"
+HOST="$SLUG.$DOMAIN"
+COOKIES=$(mktemp)
+trap 'rm -f "$COOKIES"' EXIT
+
+api() { curl -fsS -H "Content-Type: application/json" "$@"; }
+approve_header="X-EOS-Approval-Token: $EOS_APPROVAL_TOKEN"
+
+wait_status() { # id estado
+  i=0
+  while [ $i -lt 150 ]; do
+    s=$(api "$BASE/api/apps/releases/$1" | json "['status']")
+    [ "$s" = "$2" ] && return 0
+    [ "$s" = "FAILED" ] && fail "release $1 falló: $(api "$BASE/api/apps/releases/$1" | json "['error_code']")"
+    i=$((i + 1)); sleep 2
+  done
+  fail "release $1 no llegó a $2"
+}
+
+deploy_release() { # devuelve el id
+  rel=$(api -d "{\"template\":\"web-login\",\"slug\":\"$SLUG\",\"params\":{\"cookie_secure\":\"false\"}}" "$BASE/api/apps")
+  id=$(echo "$rel" | json "['id']"); hash=$(echo "$rel" | json "['manifest_hash']")
+  api -H "$approve_header" -d "{\"manifest_hash\":\"$hash\"}" "$BASE/api/apps/releases/$id/approve" >/dev/null
+  wait_status "$id" LIVE
+  echo "$id"
+}
+
+app() { curl -fsS -H "Host: $HOST" "$@"; }
+
+R1=$(deploy_release); ok "release 1 en línea ($SLUG)"
+[ "$(app -o /dev/null -w '%{http_code}' "$BASE/healthz")" = 200 ] || fail "healthz de la app vía Traefik"
+ok "la app responde por Traefik (host $HOST)"
+app -H "Content-Type: application/json" -d '{"username":"verify","password":"clave-de-verificacion-1"}' "$BASE/api/register" >/dev/null || fail "registro"
+app -c "$COOKIES" -H "Content-Type: application/json" -d '{"username":"verify","password":"clave-de-verificacion-1"}' "$BASE/api/login" >/dev/null || fail "login"
+app -b "$COOKIES" "$BASE/api/me" >/dev/null || fail "sesión"
+ok "registro, login y sesión"
+
+C1="eos-app-$SLUG-v1"
+if docker inspect "$C1" >/dev/null 2>&1; then
+  docker inspect "$C1" --format '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Privileged}} {{json .HostConfig.CapDrop}} {{len .NetworkSettings.Ports}}' \
+    | grep -q '^10001 true false \["ALL"\] 0$' || fail "endurecimiento del contenedor $C1"
+  ok "contenedor: usuario 10001, raíz de solo lectura, sin privilegios, cap_drop ALL, sin puertos publicados"
+fi
+
+R2=$(deploy_release); ok "release 2 en línea; la 1 queda reemplazada"
+[ "$(api "$BASE/api/apps/releases/$R1" | json "['status']")" = SUPERSEDED ] || fail "la release 1 debería estar SUPERSEDED"
+app -c "$COOKIES" -H "Content-Type: application/json" -d '{"username":"verify","password":"clave-de-verificacion-1"}' "$BASE/api/login" >/dev/null || fail "los datos no persistieron al redesplegar"
+ok "los datos persisten tras redesplegar"
+
+api -X POST -H "$approve_header" "$BASE/api/apps/$SLUG/rollback" >/dev/null
+wait_status "$R1" LIVE
+app -c "$COOKIES" -H "Content-Type: application/json" -d '{"username":"verify","password":"clave-de-verificacion-1"}' "$BASE/api/login" >/dev/null || fail "login tras rollback"
+[ "$(api "$BASE/api/apps/releases/$R2" | json "['status']")" = ROLLED_BACK ] || fail "la release 2 debería estar ROLLED_BACK"
+ok "rollback devuelve la release 1 sin perder datos"
+
+sh "$ROOT/scripts/verify_phase2.sh" || fail "presupuesto de RAM del plano de control"
+ok "plano de control por debajo de 3 GB con eos-deployer"
+echo "Fase 3: verificación en vivo completada."
