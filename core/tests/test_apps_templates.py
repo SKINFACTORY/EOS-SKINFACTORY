@@ -140,6 +140,7 @@ def test_dockerfile_is_hardened_and_reproducible() -> None:
     assert re.search(r"^FROM python:3\.12-slim$", dockerfile, re.MULTILINE)
     assert ":latest" not in dockerfile
     assert "USER 10001" in dockerfile
+    assert "mkdir /data && chown 10001:10001 /data" in dockerfile
     assert "--require-hashes" in dockerfile
     assert not re.search(r"curl|wget|sudo|chmod 777", dockerfile)
     spec = load_template(WEB_LOGIN)

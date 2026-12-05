@@ -196,10 +196,19 @@ Verificables con un script `scripts/verify_phase3.sh` análogo al de la Fase 2:
    `eos_deployer` con la política (hash aprobado, presupuesto de memoria, máquina
    de estados), `build_spec` (configuración del contenedor solo desde el
    manifiesto) y `Deployer.deploy` blue-green contra una interfaz `Runtime`.
-   Verificado con tests y creando un contenedor real (sin arrancarlo) con la
-   spec en un daemon Docker. **Pendiente**: el adaptador real contra el proxy
-   de socket, el servicio HTTP/cola de `eos-deployer`, su imagen y su entrada en
-   Compose; ninguno existe y no se ha añadido ningún montaje del socket.
+   Además `eos_deployer.docker_runtime` (adaptador contra el daemon: red
+   `apps_net` interna, solo actúa sobre recursos con la etiqueta `eos.app`, nunca
+   borra volúmenes) y `eos_deployer.routes` (un archivo de Traefik por app,
+   escritura atómica, prioridad mayor que `/api/actions` para que el panel no
+   intercepte `/api/...` de la app). Probado contra un daemon Docker real: build,
+   arranque con la spec, healthcheck, cambio de ruta, redespliegue con parada de
+   la release anterior, datos del volumen conservados, release no sana retirada
+   sin tocar la anterior, y rechazo sin aprobación sin crear nada.
+   **Pendiente**: el servicio HTTP/cola de `eos-deployer`, su imagen y su entrada
+   en Compose, la conexión con el proxy de socket (ADR-0003 sigue *Propuesto*) y
+   la unión de Traefik a `apps_net`. No se ha añadido ningún montaje del socket.
+   La imagen de la plantilla `web-login` sigue sin construirse (sin acceso a
+   registros de imágenes); la prueba real usó una base local con el mismo flujo.
 4. Migración de tablas y endpoints `/api/apps/...`.
 5. Traefik con proveedor `directory` y rutas por app.
 6. Aprobación por manifiesto en la UI, rollback y `verify_phase3.sh`.

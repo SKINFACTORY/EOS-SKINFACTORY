@@ -1,0 +1,91 @@
+"""Adaptador de ``Runtime`` contra el daemon de Docker (o su proxy de socket).
+
+Solo toca recursos con la etiqueta ``eos.app``. Nunca borra volúmenes con
+nombre: los datos de las apps sobreviven a despliegues y rollbacks.
+"""
+
+import time
+from pathlib import Path
+from typing import Any
+
+from eos_core.apps.manifest import DeploymentManifest
+from eos_deployer.routes import write_route
+from eos_deployer.spec import APP_LABEL, ContainerSpec
+
+APPS_NETWORK = "apps_net"
+_MIB = 1024 * 1024
+
+
+class ForeignResourceError(Exception):
+    """Se intentó actuar sobre un recurso que no gestiona eos-deployer."""
+
+
+class DockerRuntime:
+    def __init__(
+        self,
+        client: Any,
+        *,
+        routes_dir: Path,
+        poll_interval_s: float = 1.0,
+    ) -> None:
+        self._client = client
+        self._routes_dir = routes_dir
+        self._poll_interval_s = poll_interval_s
+
+    def ensure_network(self) -> None:
+        """Red de las apps: interna, sin salida a internet."""
+        if self._client.networks.list(names=[APPS_NETWORK]):
+            return
+        self._client.networks.create(
+            APPS_NETWORK, driver="bridge", internal=True, labels={APP_LABEL: "network"}
+        )
+
+    def running_memory_mb(self) -> int:
+        total = 0
+        for container in self._client.containers.list(filters={"label": APP_LABEL}):
+            inspected = self._client.api.inspect_container(container.id)
+            total += int(inspected["HostConfig"]["Memory"]) // _MIB
+        return total
+
+    def build_image(self, context: Path, tag: str) -> None:
+        if not context.is_dir():
+            raise FileNotFoundError(f"build context not found: {context}")
+        slug = tag.rsplit("/", 1)[-1].split(":", 1)[0]
+        self._client.images.build(
+            path=str(context), tag=tag, rm=True, forcerm=True, labels={APP_LABEL: slug}
+        )
+
+    def start(self, spec: ContainerSpec) -> None:
+        slug = spec.labels[APP_LABEL]
+        self.ensure_network()
+        for volume in spec.volumes:
+            self._client.volumes.create(name=volume, labels={APP_LABEL: slug})
+        kwargs = spec.to_docker_kwargs()
+        kwargs.pop("detach")
+        container = self._client.containers.create(**kwargs)
+        container.start()
+
+    def wait_healthy(self, name: str, timeout_s: int) -> bool:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            state = self._client.api.inspect_container(name)["State"]
+            if not state.get("Running"):
+                return False
+            status = state.get("Health", {}).get("Status")
+            if status == "healthy":
+                return True
+            if status == "unhealthy":
+                return False
+            time.sleep(self._poll_interval_s)
+        return False
+
+    def switch_route(self, manifest: DeploymentManifest, container: str) -> None:
+        write_route(self._routes_dir, manifest, container)
+
+    def stop_and_remove(self, name: str) -> None:
+        container = self._client.containers.get(name)
+        if APP_LABEL not in (container.labels or {}):
+            raise ForeignResourceError(name)
+        container.stop(timeout=10)
+        # v=False: no se eliminan volúmenes asociados al contenedor.
+        container.remove(v=False)
