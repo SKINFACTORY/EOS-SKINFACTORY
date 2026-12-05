@@ -197,7 +197,7 @@ def test_deploy_redeploy_and_reject_with_a_real_daemon(
     result = deployer.deploy(
         first, approved_hash=first.manifest_hash(), source_dir=context
     )
-    assert result.state is DeploymentState.LIVE, (result, events)
+    assert result.state is DeploymentState.LIVE, (result, events, runtime.last_failure)
     assert f"eos-app-{SLUG}-v1" in (routes / f"{SLUG}.yml").read_text()
 
     inspected = client.api.inspect_container(f"eos-app-{SLUG}-v1")
@@ -217,7 +217,7 @@ def test_deploy_redeploy_and_reject_with_a_real_daemon(
         source_dir=context,
         previous_container=f"eos-app-{SLUG}-v1",
     )
-    assert result.state is DeploymentState.LIVE, (result, events)
+    assert result.state is DeploymentState.LIVE, (result, events, runtime.last_failure)
     assert f"eos-app-{SLUG}-v2" in (routes / f"{SLUG}.yml").read_text()
     names = [c.name for c in client.containers.list(filters={"label": "eos.app"})]
     assert names == [f"eos-app-{SLUG}-v2"]
