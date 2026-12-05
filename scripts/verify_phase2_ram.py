@@ -98,7 +98,11 @@ def _available_port() -> int:
 
 
 def _http_json(
-    url: str, *, payload: dict[str, object] | None = None, token: str | None = None
+    url: str,
+    *,
+    payload: dict[str, object] | None = None,
+    token: str | None = None,
+    timeout: int = 30,
 ) -> tuple[int, dict[str, object]]:
     data = json.dumps(payload).encode() if payload is not None else None
     headers = {"Content-Type": "application/json"}
@@ -106,7 +110,7 @@ def _http_json(
         headers["X-EOS-Approval-Token"] = token
     request = Request(url, data=data, headers=headers)
     try:
-        with urlopen(request, timeout=30) as response:
+        with urlopen(request, timeout=timeout) as response:
             return response.status, json.loads(response.read())
     except HTTPError as error:
         return error.code, json.loads(error.read())
@@ -122,6 +126,8 @@ def _verify_action_flow(project: str, image: str, port: int, token: str) -> str:
     status_code, action = _http_json(
         base_url,
         payload={"intent": f"Create an empty file named {filename} in the workspace"},
+        # El planificador carga el modelo de Ollama en frío (CPU, sin GPU).
+        timeout=300,
     )
     if status_code != 202 or action.get("status") != "PENDING_APPROVAL":
         raise RuntimeError("E2E planner did not create an approval-pending action")
