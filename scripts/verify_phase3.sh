@@ -4,7 +4,8 @@
 #   scripts/verify_phase3.sh          comprobaciones estáticas (sin Docker en marcha)
 #   EOS_VERIFY_LIVE=1 EOS_APPROVAL_TOKEN=... scripts/verify_phase3.sh
 #                                     además, flujo real contra un stack con
-#                                     `docker compose --profile apps up -d`
+#                                     `docker compose --profile apps up -d` con
+#                                     EOS_DEPLOYER_URL=http://eos-deployer:8002
 #
 # La parte en vivo despliega apps de prueba (verify-<pid>) y NO las borra: no hay
 # endpoint de borrado todavía; los volúmenes de datos tampoco se eliminan nunca.

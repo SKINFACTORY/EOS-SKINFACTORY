@@ -130,6 +130,7 @@ jobs:
       EOS_APP_PASSWORD: 0123456789abcdef0123456789abcdef0123
       EOS_APPROVAL_TOKEN: ci-approval-token-live-0123456789abcdef
       EOS_DEPLOYER_TOKEN: ci-deployer-token-live-0123456789abcdef
+      EOS_DEPLOYER_URL: http://eos-deployer:8002
       EOS_VERIFY_LIVE: "1"
       EOS_VERIFY_SKIP_RAM: "1"
     steps:
