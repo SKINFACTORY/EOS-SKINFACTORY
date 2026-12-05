@@ -11,7 +11,10 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 
 COPY app ./app
 
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+# El volumen con nombre hereda propietario y permisos de /data de la imagen:
+# sin esto quedaría root y la app (uid 10001) no podría escribir la base.
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
+ && mkdir /data && chown 10001:10001 /data
 USER 10001
 
 EXPOSE 8000
