@@ -103,12 +103,13 @@ def _http_json(
     payload: dict[str, object] | None = None,
     token: str | None = None,
     timeout: int = 30,
+    method: str | None = None,
 ) -> tuple[int, dict[str, object]]:
     data = json.dumps(payload).encode() if payload is not None else None
     headers = {"Content-Type": "application/json"}
     if token is not None:
         headers["X-EOS-Approval-Token"] = token
-    request = Request(url, data=data, headers=headers)
+    request = Request(url, data=data, headers=headers, method=method)
     try:
         with urlopen(request, timeout=timeout) as response:
             return response.status, json.loads(response.read())
@@ -139,6 +140,7 @@ def _verify_action_flow(project: str, image: str, port: int, token: str) -> str:
     invalid_status, _ = _http_json(
         f"{base_url}/{action_id}/approve",
         token="invalid-token",
+        method="POST",
     )
     if invalid_status != 401:
         raise RuntimeError("EOS Core accepted an invalid approval token")
@@ -146,6 +148,7 @@ def _verify_action_flow(project: str, image: str, port: int, token: str) -> str:
     approved_status, approved = _http_json(
         f"{base_url}/{action_id}/approve",
         token=token,
+        method="POST",
     )
     if approved_status != 200 or approved.get("status") != "APPROVED":
         raise RuntimeError("EOS Core did not enqueue the human-approved action")
