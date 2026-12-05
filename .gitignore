@@ -12,3 +12,6 @@ ui/node_modules/
 ui/.next/
 ui/tsconfig.tsbuildinfo
 ui/next-env.d.ts.tmp
+
+# Grafo generado por graphify (se regenera con /graphify . --update)
+graphify-out/
