@@ -1,6 +1,6 @@
 # Fase 3: generación y despliegue automático de apps web
 
-**Estado: diseño. Están implementados los entregables 1 y 2 (ver «Entregables»).** Este documento
+**Estado: diseño. Están implementados los entregables 1 y 2 y la parte verificable sin Docker del 3 (ver «Entregables»).** Este documento
 fija el alcance, la arquitectura y los criterios de aceptación antes de escribir
 código. Lo implementado hasta hoy está en [phase-2.md](phase-2.md).
 
@@ -191,6 +191,15 @@ Verificables con un script `scripts/verify_phase3.sh` análogo al de la Fase 2:
    (sin TLS) la cookie `Secure` no viaja: el despliegue tendrá que pasar
    `cookie_secure=false` de forma explícita y visible en el manifiesto aprobado.
 3. ADR del acceso a Docker de `eos-deployer` y el servicio mínimo.
+   **Parcial**: [ADR-0003](adr/0003-acceso-a-docker-de-eos-deployer.md)
+   (estado *Propuesto*: proxy de socket más control en código) y el paquete
+   `eos_deployer` con la política (hash aprobado, presupuesto de memoria, máquina
+   de estados), `build_spec` (configuración del contenedor solo desde el
+   manifiesto) y `Deployer.deploy` blue-green contra una interfaz `Runtime`.
+   Verificado con tests y creando un contenedor real (sin arrancarlo) con la
+   spec en un daemon Docker. **Pendiente**: el adaptador real contra el proxy
+   de socket, el servicio HTTP/cola de `eos-deployer`, su imagen y su entrada en
+   Compose; ninguno existe y no se ha añadido ningún montaje del socket.
 4. Migración de tablas y endpoints `/api/apps/...`.
 5. Traefik con proveedor `directory` y rutas por app.
 6. Aprobación por manifiesto en la UI, rollback y `verify_phase3.sh`.
