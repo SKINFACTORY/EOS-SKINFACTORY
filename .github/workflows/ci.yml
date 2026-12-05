@@ -145,4 +145,8 @@ jobs:
       - run: docker compose --profile apps up -d --wait --no-deps traefik
       - run: sh scripts/verify_phase3.sh
       - if: failure()
-        run: docker compose --profile apps logs --no-color --tail=80
+        run: |
+          docker compose --profile apps exec -T traefik sh -c 'ls -R /etc/traefik/dynamic; cat /etc/traefik/dynamic/apps/*.yml' || true
+          docker compose --profile apps logs --no-color --tail=60 traefik
+          docker ps -a --format '{{.Names}} {{.Status}}'
+          curl -si -H "Host: verify.apps.local" http://127.0.0.1:8080/api/me | head -12 || true
