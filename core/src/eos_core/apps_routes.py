@@ -271,6 +271,45 @@ async def rollback_app(
     return _response(target)
 
 
+@router.post(
+    "/{slug}/retire",
+    response_model=ReleaseResponse,
+    dependencies=[Depends(_require_human)],
+)
+async def retire_app(
+    slug: str,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ReleaseResponse:
+    """Retira la app: quita contenedores y ruta; los volúmenes se conservan."""
+    settings: CoreSettings = request.app.state.settings
+    _require_deployer(settings)
+    client: httpx.AsyncClient = request.app.state.deployer_client
+    live = await session.scalar(
+        select(AppRelease)
+        .where(AppRelease.slug == slug, AppRelease.status == ReleaseStatus.LIVE.value)
+        .with_for_update()
+    )
+    if live is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "App has no live release")
+    try:
+        response = await client.delete(
+            f"{settings.deployer_url.rstrip('/')}/deployments/{slug}",
+            headers={
+                "X-EOS-Deployer-Token": settings.deployer_token.get_secret_value()
+            },
+        )
+        response.raise_for_status()
+    except httpx.HTTPError:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, "Deployer request failed"
+        ) from None
+    live.status = ReleaseStatus.RETIRED.value
+    _event(session, live, "release.retired_by_human", "human", status="RETIRED")
+    await session.commit()
+    return _response(live)
+
+
 async def _deploy(app: Any, release_id: UUID, replaces: UUID | None) -> None:
     """Llama a eos-deployer y registra el resultado; nunca guarda errores en claro."""
     settings: CoreSettings = app.state.settings

@@ -6,6 +6,7 @@ plantillas de la imagen, nunca de la petición.
 """
 
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from hmac import compare_digest
@@ -17,12 +18,19 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from eos_core.apps.manifest import DeploymentManifest
+from eos_core.apps.manifest import (
+    RESERVED_SLUGS,
+    SLUG_PATTERN,
+    DeploymentManifest,
+)
 from eos_core.apps.templates import load_template, source_hash
 from eos_deployer.docker_runtime import DockerRuntime
 from eos_deployer.service import Deployer, DeploymentResult, Runtime
 
 logger = logging.getLogger("eos_deployer")
+
+
+SLUG_RE = re.compile(SLUG_PATTERN)
 
 
 class DeployerSettings(BaseSettings):
@@ -48,7 +56,13 @@ class DeployResponse(BaseModel):
     container: str | None = None
 
 
+class RetireResponse(BaseModel):
+    removed: list[str]
+
+
 class _AppRuntime(Runtime, Protocol):
+    def retire(self, slug: str) -> list[str]: ...
+
     def running_container(
         self, slug: str, *, exclude: str | None = None
     ) -> str | None: ...
@@ -143,5 +157,17 @@ def create_app(
         return DeployResponse(
             state=result.state.value, error_code=result.error_code, container=container
         )
+
+    @app.delete(
+        "/deployments/{slug}",
+        response_model=RetireResponse,
+        dependencies=[Depends(require_token)],
+    )
+    async def retire(slug: str) -> RetireResponse:
+        if not SLUG_RE.fullmatch(slug) or slug in RESERVED_SLUGS:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid slug")
+        removed = await run_in_threadpool(get_parts().runtime.retire, slug)
+        _audit("app.retired", {"slug": slug, "containers": str(len(removed))})
+        return RetireResponse(removed=removed)
 
     return app

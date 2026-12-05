@@ -97,6 +97,13 @@ app -c "$COOKIES" -H "Content-Type: application/json" -d '{"username":"verify","
 [ "$(api "$BASE/api/apps/releases/$R2" | json "['status']")" = ROLLED_BACK ] || fail "la release 2 debería estar ROLLED_BACK"
 ok "rollback devuelve la release 1 sin perder datos"
 
+api -X POST -H "$approve_header" "$BASE/api/apps/$SLUG/retire" >/dev/null || fail "retirada de la app"
+[ "$(api "$BASE/api/apps/releases/$R1" | json "['status']")" = RETIRED ] || fail "la release 1 debería estar RETIRED"
+docker inspect "$C1" >/dev/null 2>&1 && fail "el contenedor $C1 sigue existiendo tras retirar la app"
+docker volume inspect "eos-app-$SLUG-data" >/dev/null 2>&1 || fail "el volumen de datos de la app debe conservarse"
+[ "$(app -o /dev/null -w '%{http_code}' "$BASE/api/me" || true)" != 200 ] || fail "la app retirada sigue respondiendo"
+ok "retirar la app quita contenedor y ruta y conserva el volumen de datos"
+
 if [ "${EOS_VERIFY_SKIP_RAM:-0}" = "1" ]; then
   echo "Comprobación de RAM omitida (EOS_VERIFY_SKIP_RAM=1; requiere Ollama)."
 else
