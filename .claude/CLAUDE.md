@@ -1,19 +1,20 @@
 # eos-skinfactory
-What type of app are you building: <system-reminder>The user's timezone is Europe/Madrid (UTC+01:00). Message sent at Sat 2026-12-05 11:55 local time.</system-reminder>
-EOS CORE SKINFACTORY existe en el mac y el ASUSTOR AS6810T y es un proyecto que vas a tomar el control
-Language and tech stack: <system-reminder>The user's timezone is Europe/Madrid (UTC+01:00). Message sent at Sat 2026-12-05 11:56 local time.</system-reminder>
-tengo el mac M1 y me pide para las app instalar esto, Instalar y usar Rosetta para ejecutar apps basadas en Intel https://support.apple.com/es-es/102527?cid=mc-ols-rosetta-article_102527-macos_finder-52526201 (toma el control, instala tu lo correspondiente para solucionar esto
-Who are the target users: <system-reminder>The user's timezone is Europe/Madrid (UTC+01:00). Message sent at Sat 2026-12-05 11:57 local time.</system-reminder>
-listo ?
-Data storage: <system-reminder>The user's timezone is Europe/Madrid (UTC+01:00). Message sent at Sat 2026-12-05 12:02 local time.</system-reminder>
-@"/mnt/user-data/uploads/ec16c557-attachment.txt"
-Any constraints: <system-reminder>The user's timezone is Europe/Madrid (UTC+01:00). Message sent at Sat 2026-12-05 12:05 local time.</system-reminder>
 
-# AI strategy
-Use Haiku for simple tasks; Sonnet for main dev; Opus for complex arch or if Sonnet fails 2x.
-Keep context low: Grep before Read, targeted reads only.
+Plataforma EOS de SKIN FACTORY® (PHI AESTHETIC PHARMA SL) para el NAS Asustor AS6810T
+(192.168.2.3) y el Mac M1 del fundador. Responde siempre en español.
 
-# Rules
-Concise responses. No overengineering. No unrequested extras.
-# Fase 3
-Build: red/espejo vía EOS_BUILD_*; extras con hash en manifiesto; BD por app en apps-postgres (docs/phase-3.md).
+## Stack
+- `core/`: Python 3.13, FastAPI, Pydantic v2, ARQ, Alembic; `mypy --strict`, ruff, pytest.
+- `ui/`: Next.js. `templates/`: plantillas de apps (web-login). `deploy/compose/`: Compose.
+- Fase 3 (apps generadas): ver `docs/phase-3.md` y `docs/adr/0003-*` (aceptado).
+
+## Comprobaciones (desde `core/`, venv con `source /tmp/venv/bin/activate`)
+`ruff check . ../templates && ruff format --check . ../templates`,
+`mypy --strict src/eos_api src/eos_core src/eos_deployer src/eos_worker`,
+`pytest -q --ignore=tests/test_deployer_docker.py`. Compose: `python3 -m unittest discover -s tests`.
+Prueba en vivo: job `apps-live` del CI o `EOS_VERIFY_LIVE=1 sh scripts/verify_phase3.sh`.
+
+## Reglas
+Solo `docker-socket-proxy` y `eos-sandbox` montan el socket de Docker. Los volúmenes de
+datos de las apps nunca se borran. Traefik no lee subdirectorios: rutas en la raíz del volumen.
+- Build: red/espejo vía EOS_BUILD_*; extras con hash en el manifiesto; BD por app en `apps-postgres`.

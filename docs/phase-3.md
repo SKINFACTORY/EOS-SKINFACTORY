@@ -210,12 +210,11 @@ Verificables con un script `scripts/verify_phase3.sh` análogo al de la Fase 2:
    compara con `source_hash` y versión del manifiesto aprobado (409 si cambió).
    En Compose: `eos-deployer-init` (un `chown` del volumen de rutas) y
    `eos-deployer`, ambos en el perfil `apps` (desactivado por defecto) y **sin
-   montar el socket de Docker**: usan `DOCKER_HOST` hacia un proxy de socket que
-   **no existe aún** (se añadirá al aceptar el ADR-0003).
-   **Pendiente**: ese proxy y probar el servicio dentro de su imagen (no se ha
-   construido aquí). La imagen de la plantilla `web-login` sí se construyó y se
-   ejecutó endurecida en Docker Desktop (arranque, registro, login, sesión, datos
-   en volumen, usuario 10001, raíz de solo lectura, `cap_drop ALL`).
+   montar el socket de Docker**: usan `DOCKER_HOST` hacia el servicio
+   `docker-socket-proxy` (ADR-0003 aceptado; red interna `docker_proxy`). También
+   `POST /api/apps/{slug}/retire` quita contenedores y ruta y conserva los
+   volúmenes. **Verificado en vivo** en el CI (`apps-live`): build, despliegue,
+   Traefik, endurecimiento, redespliegue con datos, rollback y retirada.
 4. Migración de tablas y endpoints `/api/apps/...`. **Hecho**: migración `0003`
    (`app_releases`; `app_events` de solo añadir, con propietario `eos_audit_owner`)
    y, en eos-core, `POST /api/apps` (propone un manifiesto y devuelve su hash),
@@ -236,12 +235,15 @@ Verificables con un script `scripts/verify_phase3.sh` análogo al de la Fase 2:
    página `/apps` (proponer, ver el manifiesto y su hash, aprobar ese hash,
    volver a la release anterior; el token solo vive en memoria) y
    `scripts/verify_phase3.sh` (estático siempre; con `EOS_VERIFY_LIVE=1` ejecuta el
-   flujo completo contra un stack con `--profile apps`). La parte en vivo **no se
-   ha ejecutado**: necesita el proxy de socket.
+   flujo completo contra un stack con `--profile apps`), ejecutado en el job
+   `apps-live` del CI. **No se ha ejecutado aún en el NAS Asustor** (permisos reales
+   del socket y presupuesto de RAM con Ollama: `verify_phase3.sh` sin
+   `EOS_VERIFY_SKIP_RAM`).
 
 ## Decisiones abiertas
 
-- **Proxy de socket Docker** frente a otra vía de build (ADR, entregable 3).
+- **Proxy de socket Docker**: resuelto (ADR-0003 aceptado el 2026-12-05); queda
+  como evolución el daemon rootless/Podman dedicado a las apps.
 - **TLS y dominio** de `EOS_APPS_DOMAIN`: hoy no hay TLS ni DNS para wildcard
   en el NAS; la v1 puede ir sobre HTTP local.
 - **Base de datos por app**: implementado el servicio `apps-postgres` (perfil
