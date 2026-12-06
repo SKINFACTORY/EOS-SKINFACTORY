@@ -1,0 +1,117 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Source+Sans+3:wght@200;300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Pearl grey base */
+    --background: 240 10% 95%;
+    --foreground: 220 40% 15%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 220 40% 15%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 40% 15%;
+
+    /* Primary: Slate blue #3D5A80 */
+    --primary: 210 35% 37%;
+    --primary-foreground: 0 0% 100%;
+
+    /* Secondary: light grey */
+    --secondary: 240 8% 90%;
+    --secondary-foreground: 220 40% 20%;
+
+    --muted: 240 8% 92%;
+    --muted-foreground: 220 15% 50%;
+
+    /* Accent: Mauve #8B6F9E */
+    --accent: 280 20% 52%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 220 12% 86%;
+    --input: 220 12% 86%;
+    --ring: 210 35% 37%;
+
+    --radius: 0.25rem;
+
+    /* Design tokens */
+    --font-display: 'Playfair Display', serif;
+    --font-body: 'Source Sans 3', sans-serif;
+
+    /* Custom palette */
+    --slate-dark: 220 40% 15%;
+    --slate-mid: 210 35% 37%;
+    --mauve: 280 20% 52%;
+    --pearl: 240 10% 95%;
+    --pearl-dark: 240 8% 88%;
+
+    --sidebar-background: 220 40% 12%;
+    --sidebar-foreground: 220 10% 80%;
+    --sidebar-primary: 210 35% 55%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 220 30% 18%;
+    --sidebar-accent-foreground: 220 10% 80%;
+    --sidebar-border: 220 30% 18%;
+    --sidebar-ring: 210 35% 55%;
+  }
+
+  .dark {
+    --background: 220 25% 6%;
+    --foreground: 220 10% 92%;
+    --card: 220 22% 9%;
+    --card-foreground: 220 10% 92%;
+    --popover: 220 25% 6%;
+    --popover-foreground: 220 10% 92%;
+    --primary: 210 45% 55%;
+    --primary-foreground: 220 25% 6%;
+    --secondary: 220 18% 14%;
+    --secondary-foreground: 220 10% 80%;
+    --muted: 220 18% 14%;
+    --muted-foreground: 220 10% 50%;
+    --accent: 280 25% 60%;
+    --accent-foreground: 220 25% 6%;
+    --destructive: 0 62% 30%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 220 18% 16%;
+    --input: 220 18% 16%;
+    --ring: 210 45% 55%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-body);
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+.shine {
+  position: relative;
+  overflow: hidden;
+}
+.shine::before {
+  content: '';
+  position: absolute;
+  top: 0; left: -100%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent);
+  transform: skewX(-15deg);
+  transition: left 0.6s ease;
+}
+.shine:hover::before {
+  left: 150%;
+}
