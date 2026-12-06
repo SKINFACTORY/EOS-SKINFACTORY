@@ -130,6 +130,16 @@ async def propose_job(
     return _response(record)
 
 
+@router.get("", response_model=list[JobResponse])
+async def list_jobs(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> list[JobResponse]:
+    query = (
+        select(ClusterJobRecord).order_by(ClusterJobRecord.created_at.desc()).limit(100)
+    )
+    return [_response(record) for record in await session.scalars(query)]
+
+
 @router.get("/{job_id}", response_model=JobResponse)
 async def get_job(
     job_id: str, session: Annotated[AsyncSession, Depends(get_session)]

@@ -142,3 +142,11 @@ def test_cancel_needs_human_and_works_before_and_after_submission(env: Env) -> N
     cancel = f"/api/cluster/jobs/{running['job_id']}/cancel"
     assert env.client.post(cancel, headers=APPROVE).json()["status"] == "CANCELLED"
     assert env.client.post(cancel, headers=APPROVE).json()["status"] == "CANCELLED"
+
+
+def test_list_returns_proposed_jobs(env: Env) -> None:
+    assert env.client.get("/api/cluster/jobs").json() == []
+    env.propose(job_id="first-job")
+    env.propose(job_id="second-job")
+    listed = env.client.get("/api/cluster/jobs").json()
+    assert {job["job_id"] for job in listed} == {"first-job", "second-job"}
