@@ -8,14 +8,15 @@ cambian el ``Dockerfile`` ni las dependencias, que salen de la plantilla.
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from eos_core.apps.manifest import (
     DeploymentManifest,
+    ExtraRequirement,
     HealthCheck,
     Resources,
     Semver,
@@ -55,6 +56,8 @@ class TemplateSpec(_Strict):
     env: dict[str, str]
     secrets: list[str]
     parameters: dict[str, ParameterSpec]
+    # La plantilla sabe leer DATABASE_URL (PostgreSQL por app).
+    supports_database: bool = False
 
 
 def load_template(directory: Path) -> TemplateSpec:
@@ -91,8 +94,12 @@ def manifest_from_template(
     domain: str,
     source: str,
     params: Mapping[str, str] | None = None,
+    extra_requirements: Sequence[ExtraRequirement] = (),
+    database: Literal["none", "postgres"] = "none",
 ) -> DeploymentManifest:
     """Construye el manifiesto de una release; los parámetros son opcionales."""
+    if database != "none" and not spec.supports_database:
+        raise ValueError("template does not support a database")
     values = _resolve_parameters(spec, params or {})
     env = {**spec.env, **{spec.parameters[k].env: v for k, v in values.items()}}
     return DeploymentManifest.model_validate(
@@ -109,6 +116,8 @@ def manifest_from_template(
                 {"name": f"eos-app-{slug}-{v.suffix}", "mount_path": v.mount_path}
                 for v in spec.volumes
             ],
+            "extra_requirements": [r.model_dump() for r in extra_requirements],
+            "database": database,
             "env": env,
             "secrets": spec.secrets,
             "healthcheck": spec.healthcheck.model_dump(),

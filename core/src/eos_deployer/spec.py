@@ -64,9 +64,13 @@ def container_name(manifest: DeploymentManifest) -> str:
     return f"eos-app-{manifest.slug}-v{manifest.version}"
 
 
-def build_spec(manifest: DeploymentManifest) -> ContainerSpec:
+def build_spec(
+    manifest: DeploymentManifest, *, database_url: str | None = None
+) -> ContainerSpec:
     if manifest.secrets:
         raise ValueError("secrets are not supported yet")
+    if (manifest.database == "postgres") != (database_url is not None):
+        raise ValueError("database_url must match manifest.database")
     resources = manifest.resources
     hc = manifest.healthcheck
     port = manifest.internal_port
@@ -91,7 +95,10 @@ def build_spec(manifest: DeploymentManifest) -> ContainerSpec:
             v.name: {"bind": v.mount_path, "mode": "ro" if v.read_only else "rw"}
             for v in manifest.volumes
         },
-        environment=dict(manifest.env),
+        environment={
+            **manifest.env,
+            **({"DATABASE_URL": database_url} if database_url else {}),
+        },
         labels={
             APP_LABEL: manifest.slug,
             "eos.version": str(manifest.version),

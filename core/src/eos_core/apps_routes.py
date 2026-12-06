@@ -7,7 +7,7 @@ delega en eos-deployer, que vuelve a comprobar el hash.
 from collections.abc import Mapping
 from hmac import compare_digest
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 import httpx
@@ -27,7 +27,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from eos_api.dependencies import get_session
 from eos_api.models import AppEvent, AppRelease, ReleaseStatus
-from eos_core.apps.manifest import DeploymentManifest
+from eos_core.apps.manifest import (
+    MAX_EXTRA_REQUIREMENTS,
+    DeploymentManifest,
+    ExtraRequirement,
+)
 from eos_core.apps.templates import load_template, manifest_from_template, source_hash
 from eos_core.settings import CoreSettings
 
@@ -40,6 +44,10 @@ class CreateAppRequest(BaseModel):
     template: str = Field(pattern=r"^[a-z][a-z0-9-]{1,38}$")
     slug: str = Field(pattern=r"^[a-z][a-z0-9-]{1,38}[a-z0-9]$")
     params: dict[str, str] = Field(default_factory=dict, max_length=8)
+    extra_requirements: list[ExtraRequirement] = Field(
+        default_factory=list, max_length=MAX_EXTRA_REQUIREMENTS
+    )
+    database: Literal["none", "postgres"] = "none"
 
 
 class ApproveRequest(BaseModel):
@@ -141,6 +149,8 @@ async def propose_app(
             domain=settings.apps_domain,
             source=source_hash(source),
             params=payload.params,
+            extra_requirements=payload.extra_requirements,
+            database=payload.database,
         )
     except (OSError, FileNotFoundError):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown template") from None

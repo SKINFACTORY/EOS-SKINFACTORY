@@ -416,6 +416,35 @@ services:
     cap_add:
       - CHOWN
 
+  # PostgreSQL de las apps generadas (Acción 5): servidor propio, separado del de
+  # EOS. Las apps lo alcanzan por apps_net con su rol; el administrador solo es
+  # accesible desde eos-deployer por apps_db_admin.
+  apps-postgres:
+    profiles: ["apps"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: eos_apps_admin
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${EOS_APPS_PG_PASSWORD:-}
+    volumes:
+      - apps_postgres_data:/var/lib/postgresql/data
+    networks:
+      apps_net:
+        aliases:
+          - apps-postgres
+      apps_db_admin:
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eos_apps_admin -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    mem_limit: 256m
+    cpus: 0.5
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
   eos-deployer:
     profiles: ["apps"]
     image: ${EOS_DEPLOYER_IMAGE:-eos-deployer:local}
@@ -426,11 +455,19 @@ services:
       DOCKER_HOST: ${EOS_DOCKER_HOST:-tcp://docker-socket-proxy:2375}
       EOS_DEPLOYER_TOKEN: ${EOS_DEPLOYER_TOKEN:-}
       EOS_DEPLOYER_MAX_TOTAL_MEMORY_MB: ${EOS_APPS_MEMORY_BUDGET_MB:-1536}
+      # Build con red limitada (Acción 3): red Docker dedicada y espejo de PyPI.
+      EOS_DEPLOYER_BUILD_NETWORK: ${EOS_BUILD_NETWORK:-}
+      EOS_DEPLOYER_BUILD_PIP_INDEX_URL: ${EOS_BUILD_PIP_INDEX_URL:-}
+      EOS_DEPLOYER_BUILD_PIP_TRUSTED_HOST: ${EOS_BUILD_PIP_TRUSTED_HOST:-}
+      # PostgreSQL por app (Acción 5): sin ambas variables, las apps con base fallan.
+      EOS_DEPLOYER_APPS_DB_ADMIN_URL: ${EOS_APPS_PG_PASSWORD:+postgresql://eos_apps_admin:${EOS_APPS_PG_PASSWORD}@apps-postgres:5432/postgres}
+      EOS_DEPLOYER_APPS_DB_SECRET: ${EOS_APPS_DB_SECRET:-}
     volumes:
       - app_routes:/etc/eos/app-routes
     networks:
       - backend
       - docker_proxy
+      - apps_db_admin
     depends_on:
       eos-deployer-init:
         condition: service_completed_successfully
@@ -453,6 +490,7 @@ services:
 volumes:
   app_routes:
   postgres_data:
+  apps_postgres_data:
   redis_data:
   ollama_data:
   worker_audit_data:
@@ -467,6 +505,9 @@ networks:
     internal: true
   # Solo eos-deployer y el proxy del socket de Docker (ADR-0003).
   docker_proxy:
+    internal: true
+  # Administración de apps-postgres: solo eos-deployer y el propio servidor.
+  apps_db_admin:
     internal: true
   redis_internal:
     internal: true

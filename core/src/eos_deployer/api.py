@@ -24,6 +24,7 @@ from eos_core.apps.manifest import (
     DeploymentManifest,
 )
 from eos_core.apps.templates import load_template, source_hash
+from eos_deployer.database import AppDatabases, PostgresAppDatabases
 from eos_deployer.docker_runtime import DockerRuntime
 from eos_deployer.service import Deployer, DeploymentResult, Runtime
 
@@ -42,6 +43,13 @@ class DeployerSettings(BaseSettings):
     max_total_memory_mb: int = 1536
     health_timeout_s: int = 90
     drain_s: float = 5.0
+    # Build con red limitada: red Docker dedicada y espejo interno de PyPI.
+    apps_db_admin_url: SecretStr = SecretStr("")
+    apps_db_secret: SecretStr = SecretStr("")
+    apps_db_host: str = "apps-postgres"
+    build_network: str = ""
+    build_pip_index_url: str = ""
+    build_pip_trusted_host: str = ""
 
 
 class DeployRequest(BaseModel):
@@ -93,7 +101,27 @@ def create_app(
     def make_runtime(cfg: DeployerSettings) -> _AppRuntime:
         import docker  # noqa: PLC0415 - solo hace falta con daemon
 
-        return DockerRuntime(docker.from_env(), routes_dir=cfg.routes_dir)
+        build_args = {
+            k: v
+            for k, v in (
+                ("PIP_INDEX_URL", cfg.build_pip_index_url),
+                ("PIP_TRUSTED_HOST", cfg.build_pip_trusted_host),
+            )
+            if v
+        }
+        return DockerRuntime(
+            docker.from_env(),
+            routes_dir=cfg.routes_dir,
+            build_network=cfg.build_network,
+            build_args=build_args,
+        )
+
+    def make_databases(cfg: DeployerSettings) -> AppDatabases | None:
+        admin = cfg.apps_db_admin_url.get_secret_value()
+        secret = cfg.apps_db_secret.get_secret_value()
+        if not admin or not secret:
+            return None
+        return PostgresAppDatabases(admin, secret, host=cfg.apps_db_host)
 
     def get_parts() -> _Parts:
         if "p" not in parts:
@@ -106,6 +134,7 @@ def create_app(
                     audit=_audit,
                     health_timeout_s=config.health_timeout_s,
                     drain_s=config.drain_s,
+                    databases=make_databases(config),
                 ),
             )
         return parts["p"]

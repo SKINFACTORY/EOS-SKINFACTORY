@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Protocol
 
 from eos_core.apps.manifest import DeploymentManifest
+from eos_deployer.context import build_context
+from eos_deployer.database import AppDatabases
 from eos_deployer.policy import (
     DeploymentState,
     PolicyError,
@@ -52,6 +54,7 @@ class Deployer:
         audit: AuditSink,
         health_timeout_s: int = 60,
         drain_s: float = 0.0,
+        databases: AppDatabases | None = None,
     ) -> None:
         self._runtime = runtime
         self._max_total_memory_mb = max_total_memory_mb
@@ -60,6 +63,7 @@ class Deployer:
         # Traefik recarga las rutas de forma asíncrona: se espera antes de parar la
         # release anterior para no devolver 502 a peticiones en vuelo.
         self._drain_s = drain_s
+        self._databases = databases
 
     def deploy(
         self,
@@ -74,10 +78,13 @@ class Deployer:
         state = DeploymentState.PENDING_APPROVAL
         try:
             check_approval(manifest, approved_hash)
-            spec = build_spec(manifest)
+            if manifest.secrets:
+                raise ValueError("secrets are not supported yet")
             check_memory_budget(
                 manifest, self._runtime.running_memory_mb(), self._max_total_memory_mb
             )
+            database_url = self._provision_database(manifest)
+            spec = build_spec(manifest, database_url=database_url)
         except PolicyError as exc:
             return self._fail(manifest, state, exc.code)
         except ValueError:
@@ -86,7 +93,8 @@ class Deployer:
         state = self._move(manifest, state, DeploymentState.APPROVED)
         state = self._move(manifest, state, DeploymentState.BUILDING)
         try:
-            self._runtime.build_image(source_dir, manifest.image)
+            with build_context(source_dir, manifest) as context:
+                self._runtime.build_image(context, manifest.image)
         except Exception:
             return self._fail(manifest, state, "build_failed")
 
@@ -133,6 +141,16 @@ class Deployer:
             },
         )
         return new
+
+    def _provision_database(self, manifest: DeploymentManifest) -> str | None:
+        if manifest.database == "none":
+            return None
+        if self._databases is None:
+            raise PolicyError("database_unavailable")
+        try:
+            return self._databases.ensure(manifest.slug)
+        except Exception as exc:
+            raise PolicyError("database_unavailable") from exc
 
     def _fail(
         self, manifest: DeploymentManifest, state: DeploymentState, code: str
