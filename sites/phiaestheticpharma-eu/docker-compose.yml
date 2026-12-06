@@ -1,0 +1,8 @@
+services:
+  phi-web:
+    build: .
+    image: phi-web:latest
+    container_name: phi-web
+    restart: unless-stopped
+    ports:
+      - "8480:80"
