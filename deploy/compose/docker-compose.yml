@@ -445,6 +445,32 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Espejo de PyPI para las builds de apps (Acción 3, opcional): las builds usan la
+  # red interna eos_build_net (sin internet) y solo el espejo sale a PyPI.
+  # Activar con EOS_BUILD_NETWORK=eos_build_net y
+  # EOS_BUILD_PIP_INDEX_URL=http://pypi-mirror:5000/index/
+  # EOS_BUILD_PIP_TRUSTED_HOST=pypi-mirror
+  pypi-mirror:
+    profiles: ["apps"]
+    image: epicwink/proxpi:1.3.0
+    environment:
+      PROXPI_INDEX_URL: https://pypi.org/simple/
+      PROXPI_CACHE_DIR: /data
+    volumes:
+      - pypi_mirror_data:/data
+    networks:
+      backend:
+      build_net:
+        aliases:
+          - pypi-mirror
+    mem_limit: 128m
+    cpus: 0.5
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
   eos-deployer:
     profiles: ["apps"]
     image: ${EOS_DEPLOYER_IMAGE:-eos-deployer:local}
@@ -491,6 +517,7 @@ volumes:
   app_routes:
   postgres_data:
   apps_postgres_data:
+  pypi_mirror_data:
   redis_data:
   ollama_data:
   worker_audit_data:
@@ -508,6 +535,10 @@ networks:
     internal: true
   # Administración de apps-postgres: solo eos-deployer y el propio servidor.
   apps_db_admin:
+    internal: true
+  # Red de las builds de apps: interna; solo alcanza el espejo de PyPI.
+  build_net:
+    name: eos_build_net
     internal: true
   redis_internal:
     internal: true

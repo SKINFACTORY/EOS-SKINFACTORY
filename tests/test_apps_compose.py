@@ -64,6 +64,17 @@ class AppsComposeTests(unittest.TestCase):
         self.assertEqual(sorted(members), ["apps-postgres", "eos-deployer"])
         self.assertEqual([v["source"] for v in db["volumes"]], ["apps_postgres_data"])
 
+    def test_pypi_mirror_is_the_only_service_on_the_internal_build_network(self) -> None:
+        services = self.apps["services"]
+        self.assertNotIn("pypi-mirror", self.default["services"])
+        self.assertTrue(self.apps["networks"]["build_net"]["internal"])
+        self.assertEqual(self.apps["networks"]["build_net"]["name"], "eos_build_net")
+        members = [n for n, v in services.items() if "build_net" in v.get("networks", {})]
+        self.assertEqual(members, ["pypi-mirror"])
+        self.assertNotIn("ports", services["pypi-mirror"])
+        env = services["eos-deployer"]["environment"]
+        self.assertEqual(env["EOS_DEPLOYER_BUILD_NETWORK"], "")
+
     def test_only_deployer_init_writes_route_permissions(self) -> None:
         init = self.apps["services"]["eos-deployer-init"]
         self.assertEqual(init["cap_add"], ["CHOWN"])

@@ -111,6 +111,30 @@ docker volume inspect "eos-app-$SLUG-data" >/dev/null 2>&1 || fail "el volumen d
 [ "$(app -o /dev/null -w '%{http_code}' "$BASE/api/me" || true)" != 200 ] || fail "la app retirada sigue respondiendo"
 ok "retirar la app quita contenedor y ruta y conserva el volumen de datos"
 
+if [ "${EOS_VERIFY_DB:-0}" = "1" ]; then
+  # PostgreSQL por app: rol y base propios; los datos sobreviven a retirar la app.
+  SLUG="vdb-$$"; HOST="$SLUG.$DOMAIN"
+  rel=$(api -d "{\"template\":\"web-login\",\"slug\":\"$SLUG\",\"database\":\"postgres\",\"params\":{\"cookie_secure\":\"false\"}}" "$BASE/api/apps")
+  id=$(echo "$rel" | json "['id']"); hash=$(echo "$rel" | json "['manifest_hash']")
+  api -H "$approve_header" -d "{\"manifest_hash\":\"$hash\"}" "$BASE/api/apps/releases/$id/approve" >/dev/null
+  wait_status "$id" LIVE
+  i=0
+  until [ "$(app -o /dev/null -w '%{http_code}' "$BASE/api/me" || true)" = 401 ]; do
+    i=$((i + 1)); [ $i -lt 30 ] || fail "Traefik no enruta el host $HOST a la app con base de datos"
+    sleep 1
+  done
+  app -H "Content-Type: application/json" -d '{"username":"verify","password":"clave-de-verificacion-1"}' "$BASE/api/register" >/dev/null || fail "registro con PostgreSQL"
+  app -c "$COOKIES" -H "Content-Type: application/json" -d '{"username":"verify","password":"clave-de-verificacion-1"}' "$BASE/api/login" >/dev/null || fail "login con PostgreSQL"
+  ok "app con PostgreSQL propio: registro y login"
+  if docker inspect "eos-app-$SLUG-v1" >/dev/null 2>&1; then
+    docker inspect "eos-app-$SLUG-v1" --format '{{json .Config.Env}}' | grep -q "DATABASE_URL=postgresql://app_vdb_" || fail "la app no recibió su DATABASE_URL"
+    api "$BASE/api/apps/releases/$id" | grep -q "postgresql://" && fail "DATABASE_URL no debe aparecer en la API de EOS"
+    ok "DATABASE_URL solo en el entorno del contenedor, no en el manifiesto"
+  fi
+  api -X POST -H "$approve_header" "$BASE/api/apps/$SLUG/retire" >/dev/null || fail "retirada de la app con base"
+  ok "app con base retirada (la base se conserva)"
+fi
+
 if [ "${EOS_VERIFY_SKIP_RAM:-0}" = "1" ]; then
   echo "Comprobación de RAM omitida (EOS_VERIFY_SKIP_RAM=1; requiere Ollama)."
 else
