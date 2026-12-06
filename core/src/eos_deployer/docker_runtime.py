@@ -27,10 +27,14 @@ class DockerRuntime:
         *,
         routes_dir: Path,
         poll_interval_s: float = 1.0,
+        build_network: str = "",
+        build_args: dict[str, str] | None = None,
     ) -> None:
         self._client = client
         self._routes_dir = routes_dir
         self._poll_interval_s = poll_interval_s
+        self._build_network = build_network
+        self._build_args = dict(build_args or {})
         self.last_failure = ""
 
     def ensure_network(self) -> None:
@@ -52,8 +56,19 @@ class DockerRuntime:
         if not context.is_dir():
             raise FileNotFoundError(f"build context not found: {context}")
         slug = tag.rsplit("/", 1)[-1].split(":", 1)[0]
+        extra: dict[str, Any] = {}
+        if self._build_network:
+            # Red dedicada de la build (p. ej. interna, solo con el espejo de PyPI).
+            extra["network_mode"] = self._build_network
+        if self._build_args:
+            extra["buildargs"] = self._build_args
         self._client.images.build(
-            path=str(context), tag=tag, rm=True, forcerm=True, labels={APP_LABEL: slug}
+            path=str(context),
+            tag=tag,
+            rm=True,
+            forcerm=True,
+            labels={APP_LABEL: slug},
+            **extra,
         )
 
     def start(self, spec: ContainerSpec) -> None:

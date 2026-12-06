@@ -6,8 +6,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir --require-hashes -r requirements.txt
+COPY requirements.txt requirements-extra.tx[t] ./
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ARG PIP_TRUSTED_HOST=
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
+ && if [ -f requirements-extra.txt ]; then \
+      pip install --no-cache-dir --require-hashes -r requirements-extra.txt; \
+    fi
 
 COPY app ./app
 

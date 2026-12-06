@@ -30,7 +30,7 @@ class AppsComposeTests(unittest.TestCase):
         self.assertIn("no-new-privileges:true", deployer["security_opt"])
         self.assertEqual(deployer["cap_drop"], ["ALL"])
         self.assertNotIn("ports", deployer)
-        self.assertEqual(set(deployer["networks"]), {"backend", "docker_proxy"})
+        self.assertEqual(set(deployer["networks"]), {"backend", "docker_proxy", "apps_db_admin"})
         self.assertTrue(deployer["environment"]["DOCKER_HOST"].startswith("tcp://"))
 
     def test_only_the_proxy_mounts_the_socket_read_only_with_a_narrow_api(self) -> None:
@@ -52,6 +52,17 @@ class AppsComposeTests(unittest.TestCase):
         self.assertIn("docker_proxy", deployer["networks"])
         members = [n for n, v in services.items() if "docker_proxy" in v.get("networks", {})]
         self.assertEqual(sorted(members), ["docker-socket-proxy", "eos-deployer"])
+
+    def test_apps_postgres_is_isolated_and_admin_only_reachable_by_deployer(self) -> None:
+        services = self.apps["services"]
+        self.assertNotIn("apps-postgres", self.default["services"])
+        db = services["apps-postgres"]
+        self.assertNotIn("ports", db)
+        self.assertEqual(set(db["networks"]), {"apps_net", "apps_db_admin"})
+        self.assertTrue(self.apps["networks"]["apps_db_admin"]["internal"])
+        members = [n for n, v in services.items() if "apps_db_admin" in v.get("networks", {})]
+        self.assertEqual(sorted(members), ["apps-postgres", "eos-deployer"])
+        self.assertEqual([v["source"] for v in db["volumes"]], ["apps_postgres_data"])
 
     def test_only_deployer_init_writes_route_permissions(self) -> None:
         init = self.apps["services"]["eos-deployer-init"]
@@ -84,7 +95,7 @@ class AppsComposeTests(unittest.TestCase):
             for name, service in self.apps["services"].items()
             if "apps_net" in service.get("networks", {})
         }
-        self.assertEqual(members, {"traefik"})
+        self.assertEqual(members, {"traefik", "apps-postgres"})
 
 
 if __name__ == "__main__":

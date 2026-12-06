@@ -15,3 +15,5 @@ Keep context low: Grep before Read, targeted reads only.
 
 # Rules
 Concise responses. No overengineering. No unrequested extras.
+# Fase 3
+Build: red/espejo vía EOS_BUILD_*; extras con hash en manifiesto; BD por app en apps-postgres (docs/phase-3.md).
