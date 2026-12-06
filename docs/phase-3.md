@@ -1,6 +1,6 @@
 # Fase 3: generación y despliegue automático de apps web
 
-**Estado: implementado en código, sin desplegar de extremo a extremo. Faltan el proxy de socket (ADR-0003 *Propuesto*) y la verificación en vivo (ver «Entregables»).** Este documento
+**Estado: implementada y verificada en CI (job `apps-live`, `main` en verde). Falta la prueba en el NAS real.** Este documento
 fija el alcance, la arquitectura y los criterios de aceptación antes de escribir
 código. Lo implementado hasta hoy está en [phase-2.md](phase-2.md).
 
