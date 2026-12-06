@@ -189,9 +189,13 @@ def test_template_database_support_is_opt_in() -> None:
         "source": "sha256:" + "a" * 64,
     }
     with pytest.raises(ValueError):
-        manifest_from_template(spec, database="postgres", **common)
+        manifest_from_template(
+            spec.model_copy(update={"supports_database": False}),
+            database="postgres",
+            **common,
+        )
     ok = manifest_from_template(
-        spec.model_copy(update={"supports_database": True}),
+        spec,
         database="postgres",
         extra_requirements=[ExtraRequirement.model_validate(EXTRA)],
         **common,

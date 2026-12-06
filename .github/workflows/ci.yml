@@ -133,6 +133,9 @@ jobs:
       EOS_DEPLOYER_URL: http://eos-deployer:8002
       EOS_VERIFY_LIVE: "1"
       EOS_VERIFY_SKIP_RAM: "1"
+      EOS_VERIFY_DB: "1"
+      EOS_APPS_PG_PASSWORD: fedcba9876543210fedcba9876543210
+      EOS_APPS_DB_SECRET: ci-apps-db-secret-0123456789abcdef0123456789
     steps:
       - uses: actions/checkout@v4
       - run: docker compose --profile apps build api eos-core ui eos-deployer
@@ -141,7 +144,7 @@ jobs:
         run: |
           export EOS_MIGRATION_DATABASE_URL="postgresql+asyncpg://eos:${POSTGRES_PASSWORD}@postgres:5432/eos"
           docker compose --profile apps run --rm --no-deps -e EOS_MIGRATION_DATABASE_URL api alembic upgrade head
-      - run: docker compose --profile apps up -d --wait --no-deps api eos-core ui docker-socket-proxy eos-deployer
+      - run: docker compose --profile apps up -d --wait --no-deps api eos-core ui docker-socket-proxy apps-postgres eos-deployer
       - run: docker compose --profile apps run --rm --no-deps traefik-routes-init
       - run: docker compose --profile apps up -d --wait --no-deps traefik
       - run: sh scripts/verify_phase3.sh

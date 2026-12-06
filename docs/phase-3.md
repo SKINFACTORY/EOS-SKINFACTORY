@@ -249,16 +249,18 @@ Verificables con un script `scripts/verify_phase3.sh` análogo al de la Fase 2:
 - **Base de datos por app**: implementado el servicio `apps-postgres` (perfil
   `apps`), rol y base propios por app y `DATABASE_URL` inyectada por
   eos-deployer (contraseña derivada con HMAC, nunca en manifiesto, auditoría ni
-  eventos; la base se conserva al retirar la app). La plantilla `web-login` sigue
-  en SQLite: cada plantilla debe declarar `supports_database` y leer
-  `DATABASE_URL`. Requiere `EOS_APPS_PG_PASSWORD` y `EOS_APPS_DB_SECRET` (≥32
+  eventos; la base se conserva al retirar la app). La plantilla `web-login` (1.1.0)
+  usa PostgreSQL cuando recibe `DATABASE_URL` (driver pg8000 con hashes) y SQLite
+  si no; otras plantillas deben declarar `supports_database`. Requiere `EOS_APPS_PG_PASSWORD` y `EOS_APPS_DB_SECRET` (≥32
   caracteres); sin ellos, una app con base falla con `database_unavailable`.
-  **No verificado contra un PostgreSQL real** (solo pruebas unitarias y de Compose).
+  `web-login` probado contra PostgreSQL 16 real en local y, en CI, con
+  `EOS_VERIFY_DB=1` en `apps-live`.
 - **Dependencias extra** pedidas por el usuario: `extra_requirements` en la
   propuesta (nombre, versión exacta y hashes sha256, incluidas las transitivas).
   Forman parte del hash que se aprueba y se instalan con `--require-hashes`
   desde un `requirements-extra.txt` generado solo del manifiesto aprobado.
 - **Build con red limitada**: `EOS_BUILD_NETWORK` (red Docker de la build) y
   `EOS_BUILD_PIP_INDEX_URL`/`EOS_BUILD_PIP_TRUSTED_HOST` (espejo interno de PyPI)
-  se pasan como `network_mode`/`buildargs`. El espejo y la red hay que crearlos
-  en el NAS: por defecto la build sigue usando la red del daemon.
+  se pasan como `network_mode`/`buildargs`. Compose incluye el servicio opcional `pypi-mirror`
+  (proxpi) y la red interna `eos_build_net`; está **sin probar en vivo** y por
+  defecto la build sigue usando la red del daemon.

@@ -1,10 +1,9 @@
-"""Plantilla «web con login»: FastAPI, argon2, sesión por cookie y SQLite."""
+"""Plantilla web con login: FastAPI, argon2, cookie de sesión, SQLite o PostgreSQL."""
 
 import hashlib
 import html
 import os
 import secrets
-import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -17,6 +16,14 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.storage import (
+    Connection,
+    IntegrityError,
+    StorageError,
+    init_schema,
+    open_connection,
+)
 
 STATIC_DIR = Path(__file__).parent / "static"
 SESSION_COOKIE = "session"
@@ -32,25 +39,6 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
 }
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY,
-    username TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL,
-    created_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS login_failures (
-    username TEXT NOT NULL,
-    at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS login_failures_username ON login_failures (username);
-"""
 
 
 class _Body(BaseModel):
@@ -79,6 +67,7 @@ def create_app(
     clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     path = db_path or os.environ.get("APP_DB_PATH", "/data/app.db")
+    database_url = os.environ.get("DATABASE_URL") or None
     secure = (
         cookie_secure
         if cookie_secure is not None
@@ -98,13 +87,10 @@ def create_app(
     hashing = threading.BoundedSemaphore(2)
     dummy_hash = hasher.hash("dummy-password-for-timing")
 
-    def connect() -> sqlite3.Connection:
-        db = sqlite3.connect(path, timeout=5)
-        db.execute("PRAGMA foreign_keys = ON")
-        return db
+    def connect() -> Connection:
+        return open_connection(path, database_url)
 
-    with closing(connect()) as db, db:
-        db.executescript(SCHEMA)
+    init_schema(database_url, path)
 
     def hash_password(password: str) -> str:
         with hashing:
@@ -155,7 +141,7 @@ def create_app(
         try:
             with closing(connect()) as db:
                 db.execute("SELECT 1").fetchone()
-        except sqlite3.Error as exc:
+        except StorageError as exc:
             raise HTTPException(status_code=503, detail="Database unavailable") from exc
         return {"status": "ok"}
 
@@ -170,7 +156,7 @@ def create_app(
                     "VALUES (?, ?, ?)",
                     (username, password_hash, int(clock())),
                 )
-        except sqlite3.IntegrityError as exc:
+        except IntegrityError as exc:
             raise HTTPException(status_code=409, detail="Username taken") from exc
         return {"username": username}
 

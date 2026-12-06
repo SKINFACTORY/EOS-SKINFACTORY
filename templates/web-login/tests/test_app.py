@@ -1,4 +1,6 @@
+import os
 import sqlite3
+import uuid
 from pathlib import Path
 
 import pytest
@@ -206,3 +208,29 @@ def test_healthz_reports_unavailable_database(db_path: str, clock: Clock) -> Non
     Path(db_path).mkdir()
     response = TestClient(app).get("/healthz")
     assert response.status_code == 503
+
+
+POSTGRES_URL = os.environ.get("APP_TEST_DATABASE_URL")
+
+
+@pytest.mark.skipif(not POSTGRES_URL, reason="APP_TEST_DATABASE_URL no definida")
+def test_full_flow_on_postgres(
+    monkeypatch: pytest.MonkeyPatch, clock: Clock, db_path: str
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", POSTGRES_URL or "")
+    client = TestClient(
+        create_app(db_path=db_path, cookie_secure=True, clock=clock),
+        base_url="https://testserver",
+    )
+    creds = {
+        "username": f"pg{uuid.uuid4().hex[:12]}",
+        "password": "correct-horse-battery",
+    }
+    assert client.post("/api/register", json=creds).status_code == 201
+    assert client.post("/api/register", json=creds).status_code == 409
+    assert client.post("/api/login", json=creds).status_code == 200
+    assert client.get("/api/me").json() == {"username": creds["username"]}
+    assert client.get("/healthz").status_code == 200
+    assert client.post("/api/logout").status_code == 204
+    assert client.get("/api/me").status_code == 401
+    assert not Path(db_path).exists()  # no usó SQLite
