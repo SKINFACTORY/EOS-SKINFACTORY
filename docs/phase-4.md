@@ -28,7 +28,7 @@ conectado**, así que nada de esta fase se ha probado contra un clúster real.
 ## Fuera de esta entrega (por hacer cuando exista el equipo)
 
 1. Elegir transporte (SSH, Slurm o API) y escribir su backend con comandos fijos
-   por tipo de trabajo; hoy `sync` es manual y no hay sondeo automático.
+   por tipo de trabajo; el sondeo de `sync` lo hace hoy la UI; falta un sondeo en el servidor.
 2. Servicio `eos-cluster-agent` en Compose (perfil opcional) y red/credenciales
    dedicadas; el enlace 10GbE del README §4 y Tailscale para el acceso.
 3. Transferencia de entradas y recogida de resultados con verificación de hash.
