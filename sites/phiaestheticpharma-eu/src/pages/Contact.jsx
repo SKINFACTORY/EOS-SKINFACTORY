@@ -13,11 +13,23 @@ export default function Contact() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const form = e.target;
     setSending(true);
-    await new Promise(r => setTimeout(r, 1200));
-    setSending(false);
-    toast.success('Mensaje enviado correctamente');
-    e.target.reset();
+    try {
+      const data = Object.fromEntries(new FormData(form).entries());
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      toast.success('Mensaje enviado correctamente');
+      form.reset();
+    } catch {
+      toast.error('No se pudo enviar el mensaje. Escríbanos a info@phiaestheticpharma.eu');
+    } finally {
+      setSending(false);
+    }
   };
 
   const contactInfo = [
@@ -55,31 +67,32 @@ export default function Contact() {
             className="lg:col-span-3"
           >
             <form onSubmit={handleSubmit} className="bg-white border border-[#E0E0E8] p-8 sm:p-10 space-y-5">
+              <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px" }} />
               <div className="grid sm:grid-cols-2 gap-5">
                 <div className="space-y-1.5">
                   <Label className="font-body text-xs tracking-widest uppercase text-[#3D5A80]/60">{t('contact', 'name')}</Label>
-                  <Input required placeholder="Dr. / Dra." className="font-body h-11 border-[#E0E0E8] focus-visible:ring-[#3D5A80] focus-visible:ring-1 rounded-none" />
+                  <Input name="name" required placeholder="Dr. / Dra." className="font-body h-11 border-[#E0E0E8] focus-visible:ring-[#3D5A80] focus-visible:ring-1 rounded-none" />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="font-body text-xs tracking-widest uppercase text-[#3D5A80]/60">{t('contact', 'email')}</Label>
-                  <Input required type="email" placeholder="email@example.com" className="font-body h-11 border-[#E0E0E8] focus-visible:ring-[#3D5A80] focus-visible:ring-1 rounded-none" />
+                  <Input name="email" required type="email" placeholder="email@example.com" className="font-body h-11 border-[#E0E0E8] focus-visible:ring-[#3D5A80] focus-visible:ring-1 rounded-none" />
                 </div>
               </div>
               <div className="grid sm:grid-cols-2 gap-5">
                 <div className="space-y-1.5">
                   <Label className="font-body text-xs tracking-widest uppercase text-[#3D5A80]/60">{t('contact', 'phone')}</Label>
-                  <Input placeholder="+34 600 000 000" className="font-body h-11 border-[#E0E0E8] focus-visible:ring-[#3D5A80] focus-visible:ring-1 rounded-none" />
+                  <Input name="phone" placeholder="+34 600 000 000" className="font-body h-11 border-[#E0E0E8] focus-visible:ring-[#3D5A80] focus-visible:ring-1 rounded-none" />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="font-body text-xs tracking-widest uppercase text-[#3D5A80]/60">{t('contact', 'subject')}</Label>
-                  <Input required className="font-body h-11 border-[#E0E0E8] focus-visible:ring-[#3D5A80] focus-visible:ring-1 rounded-none" />
+                  <Input name="subject" required className="font-body h-11 border-[#E0E0E8] focus-visible:ring-[#3D5A80] focus-visible:ring-1 rounded-none" />
                 </div>
               </div>
               <div className="space-y-1.5">
                 <Label className="font-body text-xs tracking-widest uppercase text-[#3D5A80]/60">
                   {t('contact', 'collegiate')} <span className="text-[#8B6F9E]">*</span>
                 </Label>
-                <Input
+                <Input name="collegiate"
                   required
                   placeholder={t('contact', 'collegiatePlaceholder')}
                   className="font-body h-11 border-[#8B6F9E]/40 bg-[#8B6F9E]/5 focus-visible:ring-[#8B6F9E] focus-visible:ring-1 rounded-none"
@@ -88,7 +101,7 @@ export default function Contact() {
               </div>
               <div className="space-y-1.5">
                 <Label className="font-body text-xs tracking-widest uppercase text-[#3D5A80]/60">{t('contact', 'message')}</Label>
-                <Textarea required rows={5} className="font-body border-[#E0E0E8] resize-none focus-visible:ring-[#3D5A80] focus-visible:ring-1 rounded-none" />
+                <Textarea name="message" required rows={5} className="font-body border-[#E0E0E8] resize-none focus-visible:ring-[#3D5A80] focus-visible:ring-1 rounded-none" />
               </div>
               <button
                 type="submit"

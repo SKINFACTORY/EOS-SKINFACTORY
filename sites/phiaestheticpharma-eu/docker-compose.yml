@@ -4,5 +4,22 @@ services:
     image: phi-web:latest
     container_name: phi-web
     restart: unless-stopped
+    depends_on:
+      - contact-api
     ports:
       - "8480:80"
+  contact-api:
+    build: ./api
+    image: phi-contact-api:latest
+    container_name: phi-contact-api
+    restart: unless-stopped
+    environment:
+      MAIL_TO: ${MAIL_TO:-info@phiaestheticpharma.eu}
+      SMTP_HOST: ${SMTP_HOST:-smtp.ionos.es}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-info@phiaestheticpharma.eu}
+      SMTP_PASS: ${SMTP_PASS:-}
+    volumes:
+      - phi-contact-data:/data
+volumes:
+  phi-contact-data:
