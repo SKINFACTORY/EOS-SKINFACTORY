@@ -2,6 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -13,6 +14,21 @@ const SMTP_PORT = Number(process.env.SMTP_PORT || 587);
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const LOG = path.join(DATA_DIR, 'messages.jsonl');
+
+// Contador de visitas reales. Punto de partida: histórico de la web en Base44.
+const VISITS_FILE = path.join(DATA_DIR, 'visits.json');
+const VISITS_BASE = Number(process.env.VISITS_BASE || 98500);
+let visits = VISITS_BASE;
+try {
+  visits = Math.max(VISITS_BASE, Number(JSON.parse(fs.readFileSync(VISITS_FILE, 'utf8')).total) || 0);
+} catch {
+  /* primer arranque */
+}
+const saveVisits = () => fs.writeFileSync(VISITS_FILE, JSON.stringify({ total: visits }));
+saveVisits();
+const BOT = /bot|crawl|spider|slurp|facebookexternalhit|preview|monitor|curl|wget|python|headless/i;
+let seenDay = '';
+const seen = new Set(); // visitantes únicos por día (hash de ip+navegador)
 
 const transporter =
   SMTP_HOST && SMTP_USER && SMTP_PASS
@@ -42,6 +58,23 @@ const send = (res, code, obj) => {
 http
   .createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/api/health') return send(res, 200, { ok: true, smtp: !!transporter });
+    if (req.method === 'GET' && req.url === '/api/visits') return send(res, 200, { count: visits });
+    if (req.method === 'POST' && req.url === '/api/visit') {
+      const ua = String(req.headers['user-agent'] || '');
+      const vip = clean(req.headers['x-forwarded-for'] || req.socket.remoteAddress, 80).split(',')[0];
+      const day = new Date().toISOString().slice(0, 10);
+      if (day !== seenDay) {
+        seen.clear();
+        seenDay = day;
+      }
+      const id = crypto.createHash('sha256').update(`${vip}|${ua}`).digest('hex');
+      if (!BOT.test(ua) && !seen.has(id)) {
+        seen.add(id);
+        visits += 1;
+        saveVisits();
+      }
+      return send(res, 200, { count: visits });
+    }
     if (req.method !== 'POST' || req.url !== '/api/contact') return send(res, 404, { error: 'not_found' });
 
     const ip = clean(req.headers['x-forwarded-for'] || req.socket.remoteAddress, 80).split(',')[0];

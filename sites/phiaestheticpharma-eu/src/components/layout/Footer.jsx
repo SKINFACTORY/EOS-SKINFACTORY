@@ -2,9 +2,11 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useLang } from '@/lib/LanguageContext';
 import { Mail, Phone, MapPin } from 'lucide-react';
+import useVisitCounter from '@/hooks/useVisitCounter';
 
 export default function Footer() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const visits = useVisitCounter();
 
   return (
     <footer className="bg-[#1A2D45] text-white/70">
@@ -82,6 +84,11 @@ export default function Footer() {
           <p className="font-body text-xs text-white/30 tracking-widest">
             © {new Date().getFullYear()} PHI Aesthetic Pharma SL — {t('footer', 'rights')}
           </p>
+          {visits !== null && (
+            <p className="font-body text-xs text-white/40 tracking-widest mt-2">
+              {lang === 'en' ? 'Visits' : 'Visitas'}: {visits.toLocaleString('es-ES')}
+            </p>
+          )}
         </div>
       </div>
     </footer>
