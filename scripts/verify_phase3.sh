@@ -99,6 +99,7 @@ ok "los datos persisten tras redesplegar"
 
 api -X POST -H "$approve_header" "$BASE/api/apps/$SLUG/rollback" >/dev/null
 wait_status "$R1" LIVE
+sleep 3  # Traefik recarga la ruta de forma asíncrona
 app -c "$COOKIES" -H "Content-Type: application/json" -d '{"username":"verify","password":"clave-de-verificacion-1"}' "$BASE/api/login" >/dev/null || fail "login tras rollback"
 [ "$(api "$BASE/api/apps/releases/$R2" | json "['status']")" = ROLLED_BACK ] || fail "la release 2 debería estar ROLLED_BACK"
 ok "rollback devuelve la release 1 sin perder datos"
