@@ -149,7 +149,7 @@ def test_existing_schema_can_be_stamped_without_losing_data(
         ).scalar_one()
 
     assert message.content == "Conservar este mensaje"
-    assert revision == "0004"
+    assert revision == "0005"
 
 
 def test_schema_adoption_refuses_partial_or_mismatched_schema(
