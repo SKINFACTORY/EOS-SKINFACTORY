@@ -16,18 +16,22 @@ conectado**, así que nada de esta fase se ha probado contra un clúster real.
 
 - Persistencia y API (migración 0005): tablas `cluster_jobs` y `cluster_events`
   (solo añadir; sin rutas ni datos del trabajo) y endpoints
-  `POST /api/cluster/jobs` (propone), `GET /{job_id}`, `POST /{job_id}/approve`
+  `POST /api/cluster/jobs` (propone), `GET /api/cluster/jobs` (lista), `GET /{job_id}`, `POST /{job_id}/approve`
   (token humano + hash exacto; envía al backend), `POST /{job_id}/sync` y
   `POST /{job_id}/cancel` (token humano). eos-core usa `DryRunBackend` por defecto.
+
+- Panel en la UI (`/cluster`): propone trabajos, muestra su hash, aprueba con el
+  token humano (en memoria, no se guarda), cancela y sigue el estado consultando
+  `sync` cada 3 s mientras haya trabajos activos. Traefik enruta `/api/cluster` a
+  eos-core.
 
 ## Fuera de esta entrega (por hacer cuando exista el equipo)
 
 1. Elegir transporte (SSH, Slurm o API) y escribir su backend con comandos fijos
-   por tipo de trabajo; hoy `sync` es manual y no hay sondeo automático.
-2. Panel en la UI para proponer, aprobar y seguir trabajos.
-3. Servicio `eos-cluster-agent` en Compose (perfil opcional) y red/credenciales
+   por tipo de trabajo; el sondeo de `sync` lo hace hoy la UI; falta un sondeo en el servidor.
+2. Servicio `eos-cluster-agent` en Compose (perfil opcional) y red/credenciales
    dedicadas; el enlace 10GbE del README §4 y Tailscale para el acceso.
-4. Transferencia de entradas y recogida de resultados con verificación de hash.
+3. Transferencia de entradas y recogida de resultados con verificación de hash.
 
 ## Reglas que se mantienen
 

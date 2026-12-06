@@ -94,7 +94,7 @@ class AppsComposeTests(unittest.TestCase):
 
     def test_apps_api_is_routed_to_eos_core_before_the_generic_api(self) -> None:
         dynamic = self.default["configs"]["traefik_dynamic"]["content"]
-        self.assertIn("PathPrefix(`/api/actions`) || PathPrefix(`/api/apps`)", dynamic)
+        self.assertIn("PathPrefix(`/api/apps`) || PathPrefix(`/api/cluster`)", dynamic)
         environment = self.default["services"]["eos-core"]["environment"]
         self.assertIn("EOS_DEPLOYER_URL", environment)
         self.assertNotIn("docker.sock", json.dumps(self.default["services"]["eos-core"]))

@@ -569,7 +569,7 @@ configs:
       http:
         routers:
           actions:
-            rule: "PathPrefix(`/api/actions`) || PathPrefix(`/api/apps`)"
+            rule: "PathPrefix(`/api/actions`) || PathPrefix(`/api/apps`) || PathPrefix(`/api/cluster`)"
             entryPoints:
               - web
             service: eos-core
