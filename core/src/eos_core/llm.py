@@ -17,6 +17,11 @@ class ModelUnavailableError(RuntimeError):
 def _model_name(settings: CoreSettings) -> str:
     if settings.llm_provider == "ollama":
         return f"ollama_chat/{settings.llm_model}"
+    if settings.llm_provider == "nim":
+        # Self-hosted NVIDIA NIM (or a LiteLLM proxy in front of it, e.g. the
+        # Nemotron deployment on the NAS) speaks an OpenAI-compatible API, so
+        # it is addressed as "openai" with a custom api_base.
+        return f"openai/{settings.llm_model}"
     return f"{settings.llm_provider}/{settings.llm_model}"
 
 
@@ -33,7 +38,7 @@ async def _json_completion(
             model=_model_name(settings),
             messages=messages,
             api_base=settings.llm_api_base
-            if settings.llm_provider == "ollama"
+            if settings.llm_provider in ("ollama", "nim")
             else None,
             api_key=api_key,
             timeout=settings.llm_timeout_seconds,

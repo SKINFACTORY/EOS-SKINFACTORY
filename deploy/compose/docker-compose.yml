@@ -210,7 +210,7 @@ services:
       EOS_DATABASE_URL: postgresql+asyncpg://eos_app:${EOS_APP_PASSWORD:?EOS_APP_PASSWORD must be set}@postgres:5432/eos
       EOS_LLM_PROVIDER: ${EOS_LLM_PROVIDER:-ollama}
       EOS_LLM_MODEL: ${EOS_LLM_MODEL:-qwen2.5:1.5b}
-      EOS_LLM_BASE_URL: ${EOS_LLM_BASE_URL:-http://ollama:11434}
+      EOS_LLM_API_BASE: ${EOS_LLM_API_BASE:-http://ollama:11434}
       EOS_LLM_API_KEY: ${EOS_LLM_API_KEY:-}
     networks:
       - backend
@@ -298,7 +298,7 @@ services:
       EOS_APPROVAL_TOKEN: ${EOS_APPROVAL_TOKEN:?EOS_APPROVAL_TOKEN must be set}
       EOS_LLM_PROVIDER: ${EOS_LLM_PROVIDER:-ollama}
       EOS_LLM_MODEL: ${EOS_LLM_MODEL:-qwen2.5:1.5b}
-      EOS_LLM_BASE_URL: ${EOS_LLM_BASE_URL:-http://ollama:11434}
+      EOS_LLM_API_BASE: ${EOS_LLM_API_BASE:-http://ollama:11434}
       EOS_LLM_API_KEY: ${EOS_LLM_API_KEY:-}
     networks:
       - backend

@@ -16,7 +16,7 @@ class CoreSettings(BaseSettings):
     redis_database: int = 0
     redis_password: SecretStr = SecretStr("local-development-only")
     approval_token: SecretStr = SecretStr("local-approval-token-not-for-production")
-    llm_provider: Literal["ollama", "openai", "anthropic"] = "ollama"
+    llm_provider: Literal["ollama", "openai", "anthropic", "nim"] = "ollama"
     llm_model: str = "qwen2.5:1.5b"
     llm_api_base: str = "http://ollama:11434"
     llm_api_key: SecretStr | None = None
@@ -31,7 +31,10 @@ class CoreSettings(BaseSettings):
 
     @model_validator(mode="after")
     def require_external_provider_key(self) -> "CoreSettings":
-        if self.llm_provider != "ollama" and (
+        # ollama and nim are self-hosted (NAS-local Ollama container, or an
+        # NVIDIA NIM/LiteLLM proxy such as the Nemotron deployment on the NAS);
+        # neither requires an external API key.
+        if self.llm_provider not in ("ollama", "nim") and (
             self.llm_api_key is None or not self.llm_api_key.get_secret_value()
         ):
             raise ValueError("EOS_LLM_API_KEY is required for external providers")
