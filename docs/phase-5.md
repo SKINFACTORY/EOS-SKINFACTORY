@@ -117,11 +117,13 @@ Migración Alembic aditiva, mismo patrón que la Fase 3.
    datos.
 6. Todo queda en `scaling_events`, sin texto libre del modelo.
 
-## Decisiones abiertas
+## Decisiones (tomadas por Claude el 21/12/2026, a petición de Héctor)
 
-- **Si migrar todo a K3s o solo las apps de la Fase 3**: el plano de control
-  (Fase 1-2) podría quedarse en Compose indefinidamente; hay que decidirlo con
-  Héctor antes de implementar, no asumirlo aquí.
-- **Umbral por defecto de las políticas**: se propondrán valores conservadores
-  de partida (ej. escalar solo con CPU sostenida, no picos de un segundo), a
-  confirmar con datos reales de uso una vez haya tráfico.
+- **Migrar a K3s solo las apps de la Fase 3, no el plano de control.** El
+  chat/agentes (Fases 1-2) se queda en Docker Compose de forma indefinida: es
+  más simple, más fácil de depurar, y no hay ninguna necesidad real de
+  moverlo. Solo las apps que despliega `eos-deployer` pasan a K3s cuando haga
+  falta repartirlas entre varias máquinas.
+- **Umbrales de escalado conservadores de partida** (los de este documento):
+  se ajustan solos con el tiempo según el uso real, sin que haga falta que
+  nadie los revise a mano.

@@ -112,12 +112,13 @@ ajuste de lo que ya existe de las Fases 1-6.
 5. Cada punto "temporal" detectado en la auditoría de endurecimiento tiene una
    decisión escrita (cerrado / mantenido con fecha / riesgo aceptado).
 
-## Decisiones abiertas
+## Decisiones (tomadas por Claude el 21/12/2026, a petición de Héctor)
 
-- **Alcance real de la alta disponibilidad**: sin una segunda máquina fiable
-  (depende de que la Fase 4/5 avancen), la "alta disponibilidad" de esta
-  primera entrega es sobre todo resiliencia de un solo nodo (reinicio
-  automático, backups verificados) más que redundancia real entre máquinas —
-  hay que ser honesto con Héctor sobre esa limitación cuando se implemente.
-- **Frecuencia de la restauración de prueba**: diaria (coste de tiempo/CPU) o
-  semanal — a decidir según cuánto tarde en la práctica sobre el NAS real.
+- **Se acepta que esta primera entrega no da redundancia real entre
+  máquinas** (eso depende de que la Fase 4/5 avancen y haya un segundo
+  ordenador fiable). Por ahora "alta disponibilidad" significa: reinicio
+  automático si algo se cae, y backups que de verdad se ha comprobado que
+  funcionan. Es una base honesta y útil mientras no haya más hardware.
+- **Restauración de prueba semanal**, no diaria: suficiente para detectar un
+  backup roto a tiempo, sin gastar recursos del NAS todos los días. Se puede
+  pasar a diaria más adelante si el NAS lo soporta sin notarse.

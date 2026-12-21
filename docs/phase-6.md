@@ -101,10 +101,10 @@ parámetros de manifiesto ya vistos antes en `app_releases`.
 5. Ningún dato de contenido de apps (texto, datos de usuario) aparece en
    `learned_preferences` ni en `template_variants`.
 
-## Decisiones abiertas
+## Decisiones (tomadas por Claude el 21/12/2026, a petición de Héctor)
 
-- **Umbral para proponer** (3 repeticiones aquí es un punto de partida, no un
-  número definitivo): a ajustar con Héctor una vez haya uso real.
-- **Alcance del aprendizaje**: si limitarlo a parámetros de plantilla (lo
-  descrito aquí) o, en una iteración posterior, extenderlo a estilo de código
-  generado — esto último queda explícitamente fuera de esta primera entrega.
+- **Umbral para proponer: 3 repeticiones.** Suficiente para no ser pesado
+  preguntando lo mismo, sin precipitarse a guardar algo que fue casualidad.
+- **Alcance limitado a parámetros de plantilla**, no estilo de código. Más
+  seguro y más fácil de entender qué ha aprendido el sistema y por qué; se
+  puede ampliar más adelante si hace falta, pero no en esta primera entrega.
