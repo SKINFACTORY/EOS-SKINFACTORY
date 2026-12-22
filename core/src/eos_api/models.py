@@ -258,3 +258,58 @@ class ClusterEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class ScalingProposalStatus(StrEnum):
+    DRY_RUN = "DRY_RUN"
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+class ScalingProposalRecord(Base):
+    __tablename__ = "scaling_proposals"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('DRY_RUN', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED')",
+            name="ck_scaling_proposals_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    target: Mapped[str] = mapped_column(String(128), nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    from_replicas: Mapped[int] = mapped_column(Integer, nullable=False)
+    to_replicas: Mapped[int] = mapped_column(Integer, nullable=False)
+    mode: Mapped[str] = mapped_column(String(24), nullable=False)
+    proposal_hash: Mapped[str] = mapped_column(String(71), nullable=False)
+    metric_snapshot: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    approved_by: Mapped[str | None] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ScalingEvent(Base):
+    """Auditoría de escalado de solo añadir: identificadores, estados y hashes."""
+
+    __tablename__ = "scaling_events"
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    proposal_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("scaling_proposals.id"), nullable=False
+    )
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor: Mapped[str] = mapped_column(String(128), nullable=False)
+    details: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

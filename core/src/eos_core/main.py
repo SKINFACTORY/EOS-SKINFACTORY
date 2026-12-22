@@ -17,6 +17,8 @@ from eos_core.cluster import ClusterBackend, DryRunBackend
 from eos_core.cluster_routes import router as cluster_router
 from eos_core.llm import plan_command
 from eos_core.routes import Planner, router
+from eos_core.scaling import ScalingPolicy
+from eos_core.scaling_routes import router as scaling_router
 from eos_core.settings import CoreSettings, get_core_settings
 
 
@@ -27,6 +29,7 @@ def create_app(
     planner: Planner = plan_command,
     deployer_client: httpx.AsyncClient | None = None,
     cluster_backend: ClusterBackend | None = None,
+    scaling_policies: list[ScalingPolicy] | None = None,
 ) -> FastAPI:
     application_settings = settings or get_core_settings()
 
@@ -59,6 +62,7 @@ def create_app(
         app.state.planner = planner
         # Sin clúster real: el simulador, hasta que exista un backend SSH/Slurm/API.
         app.state.cluster_backend = cluster_backend or DryRunBackend()
+        app.state.scaling_policies = scaling_policies or []
         owns_deployer_client = deployer_client is None
         app.state.deployer_client = deployer_client or httpx.AsyncClient()
         app.state.settings = application_settings
@@ -83,6 +87,7 @@ def create_app(
     application.include_router(router)
     application.include_router(apps_router)
     application.include_router(cluster_router)
+    application.include_router(scaling_router)
 
     @application.get("/livez", include_in_schema=False)
     async def live() -> dict[str, str]:

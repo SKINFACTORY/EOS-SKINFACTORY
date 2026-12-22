@@ -6,6 +6,9 @@ Quien aplica el cambio es eos-api, tras validar la aprobación.
 
 import enum
 from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
 
 
 class ScalingError(ValueError):
@@ -95,3 +98,33 @@ def evaluate(
         to_replicas=to_replicas,
         mode=policy.mode,
     )
+
+
+def load_policies(path: Path) -> list[ScalingPolicy]:
+    """Lee ``policies:`` de un YAML y valida cada política."""
+    try:
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise ScalingError("no se pudo leer el fichero de políticas") from exc
+    if not isinstance(document, dict) or not isinstance(document.get("policies"), list):
+        raise ScalingError("se esperaba una lista 'policies'")
+    policies: list[ScalingPolicy] = []
+    for entry in document["policies"]:
+        if not isinstance(entry, dict):
+            raise ScalingError("cada política debe ser un mapa")
+        try:
+            mode = ScalingMode(str(entry.get("mode", "")))
+        except ValueError as exc:
+            raise ScalingError("modo de escalado desconocido") from exc
+        policies.append(
+            ScalingPolicy(
+                target=str(entry.get("target", "")),
+                min_replicas=int(entry.get("min_replicas", 0)),
+                max_replicas=int(entry.get("max_replicas", 0)),
+                cpu_threshold=float(entry.get("cpu_threshold", 0)),
+                mem_threshold=float(entry.get("mem_threshold", 0)),
+                cooldown_seconds=int(entry.get("cooldown_seconds", -1)),
+                mode=mode,
+            )
+        )
+    return policies

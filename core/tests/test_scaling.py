@@ -1,5 +1,7 @@
 """Fase 5: evaluación pura de políticas de escalado (sin Docker ni red)."""
 
+from pathlib import Path
+
 import pytest
 
 from eos_core.scaling import (
@@ -9,6 +11,7 @@ from eos_core.scaling import (
     ScalingMode,
     ScalingPolicy,
     evaluate,
+    load_policies,
 )
 
 
@@ -89,3 +92,50 @@ def test_cooldown_cumplido_permite_la_propuesta() -> None:
 def test_politica_invalida_falla_al_crearla(overrides: dict[str, object]) -> None:
     with pytest.raises(ScalingError):
         _policy(**overrides)
+
+
+def test_carga_politicas_desde_yaml(tmp_path: Path) -> None:
+    path = tmp_path / "scaling.yaml"
+    path.write_text(
+        "policies:\n"
+        "  - target: web-login\n"
+        "    min_replicas: 1\n"
+        "    max_replicas: 2\n"
+        "    cpu_threshold: 80\n"
+        "    mem_threshold: 85\n"
+        "    cooldown_seconds: 300\n"
+        "    mode: dry_run\n",
+        encoding="utf-8",
+    )
+
+    policies = load_policies(path)
+
+    assert [p.target for p in policies] == ["web-login"]
+    assert policies[0].mode is ScalingMode.DRY_RUN
+
+
+def test_yaml_con_modo_desconocido_falla(tmp_path: Path) -> None:
+    path = tmp_path / "scaling.yaml"
+    path.write_text(
+        "policies:\n"
+        "  - target: web-login\n"
+        "    min_replicas: 1\n"
+        "    max_replicas: 2\n"
+        "    cpu_threshold: 80\n"
+        "    mem_threshold: 85\n"
+        "    cooldown_seconds: 300\n"
+        "    mode: yolo\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ScalingError):
+        load_policies(path)
+
+
+def test_politicas_del_repositorio_son_validas() -> None:
+    policies = load_policies(
+        Path(__file__).parents[2] / "deploy" / "policies" / "scaling.yaml"
+    )
+
+    assert policies
+    assert all(p.mode is ScalingMode.DRY_RUN for p in policies)
