@@ -63,7 +63,7 @@ métrica (cAdvisor) ─► eos-scaler compara con policy ─► propuesta
 
 `eos-scaler` **nunca** toca Docker directamente (README §8: «delegar la
 ejecución real del escalado a eos-api tras validar la aprobación, para que la
-IA nunca tenga root directo»). Solo lee (socket en solo lectura) y propone;
+IA nunca tenga root directo»). Solo lee y propone;
 quien aplica es `eos-api`, con el mismo patrón de aprobación por hash que ya
 usa `eos-deployer` en la Fase 3.
 
