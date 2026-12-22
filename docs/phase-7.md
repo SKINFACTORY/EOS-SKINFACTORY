@@ -119,6 +119,6 @@ ajuste de lo que ya existe de las Fases 1-6.
   ordenador fiable). Por ahora "alta disponibilidad" significa: reinicio
   automático si algo se cae, y backups que de verdad se ha comprobado que
   funcionan. Es una base honesta y útil mientras no haya más hardware.
-- **Restauración de prueba semanal**, no diaria: suficiente para detectar un
+- **Restauración de prueba semanal (decidido 22/12/2026)**, no diaria, tras el backup diario de la noche: suficiente para detectar un
   backup roto a tiempo, sin gastar recursos del NAS todos los días. Se puede
   pasar a diaria más adelante si el NAS lo soporta sin notarse.
