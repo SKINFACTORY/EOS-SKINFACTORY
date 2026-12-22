@@ -513,9 +513,46 @@ services:
     cap_drop:
       - ALL
 
-  # Métricas (Fase 5, primer paso). Perfil opcional: no arranca salvo con
-  # `--profile metrics`. Sin puertos publicados y sin el socket de Docker
-  # (solo docker-socket-proxy y eos-sandbox lo montan, ver CLAUDE.md).
+  # Métricas (Fase 5). Perfil opcional: no arranca salvo con `--profile metrics`.
+  # Sin puertos publicados. El socket de Docker lo monta solo `metrics-docker-proxy`,
+  # un proxy de SOLO LECTURA (POST y DELETE desactivados). Ver ADR-0004.
+  metrics-docker-proxy:
+    profiles: ["metrics"]
+    image: ${EOS_DOCKER_PROXY_IMAGE:-tecnativa/docker-socket-proxy:0.3.0}
+    environment:
+      CONTAINERS: "1"
+      INFO: "1"
+      VERSION: "1"
+      PING: "1"
+      POST: "0"
+      DELETE: "0"
+      EXEC: "0"
+      IMAGES: "0"
+      BUILD: "0"
+      VOLUMES: "0"
+      NETWORKS: "0"
+      SECRETS: "0"
+      SWARM: "0"
+      SYSTEM: "0"
+      PLUGINS: "0"
+      COMMIT: "0"
+      AUTH: "0"
+      SERVICES: "0"
+      TASKS: "0"
+      NODES: "0"
+      CONFIGS: "0"
+      DISTRIBUTION: "0"
+      SESSION: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - metrics_net
+    mem_limit: 64m
+    cpus: 0.25
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
   cadvisor:
     profiles: ["metrics"]
     image: ${EOS_CADVISOR_IMAGE:-gcr.io/cadvisor/cadvisor:v0.49.1}
@@ -524,12 +561,16 @@ services:
       - "--housekeeping_interval=30s"
       - "--docker_only=true"
       - "--store_container_labels=false"
+    environment:
+      DOCKER_HOST: tcp://metrics-docker-proxy:2375
     volumes:
       - /:/rootfs:ro
       - /sys:/sys:ro
       - /var/lib/docker:/var/lib/docker:ro
     networks:
       - metrics_net
+    depends_on:
+      - metrics-docker-proxy
     mem_limit: 128m
 
   prometheus:

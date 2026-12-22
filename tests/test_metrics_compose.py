@@ -52,6 +52,24 @@ class MetricsComposeTests(unittest.TestCase):
         for name in METRICS_SERVICES:
             self.assertIn("mem_limit", services[name], f"{name} sin límite de memoria")
 
+    def test_metrics_docker_proxy_is_read_only(self) -> None:
+        services = compose_config(["metrics"])["services"]
+        proxy = services["metrics-docker-proxy"]
+        env = proxy["environment"]
+        self.assertEqual(env["CONTAINERS"], "1")
+        self.assertEqual(env["POST"], "0", "el proxy de métricas no debe permitir POST")
+        self.assertEqual(env["DELETE"], "0", "el proxy de métricas no debe permitir DELETE")
+        sources = [volume["source"] for volume in proxy["volumes"]]
+        self.assertEqual(sources, ["/var/run/docker.sock"])
+        self.assertTrue(proxy["volumes"][0].get("read_only"))
+
+    def test_cadvisor_reads_docker_only_through_the_proxy(self) -> None:
+        services = compose_config(["metrics"])["services"]
+        self.assertEqual(
+            services["cadvisor"]["environment"]["DOCKER_HOST"],
+            "tcp://metrics-docker-proxy:2375",
+        )
+
     def test_metrics_services_stay_on_internal_network(self) -> None:
         config = compose_config(["metrics"])
         self.assertTrue(config["networks"]["metrics_net"]["internal"])

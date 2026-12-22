@@ -15,5 +15,5 @@ Plataforma EOS de SKIN FACTORY® (PHI AESTHETIC PHARMA SL) para el NAS Asustor A
 Prueba en vivo: job `apps-live` del CI o `EOS_VERIFY_LIVE=1 sh scripts/verify_phase3.sh`.
 
 ## Reglas
-Solo `docker-socket-proxy` y `eos-sandbox` montan el socket de Docker. Los volúmenes de
+Solo `docker-socket-proxy`, `metrics-docker-proxy` (solo lectura, ADR-0004) y `eos-sandbox` montan el socket de Docker. Los volúmenes de
 datos de las apps nunca se borran. Traefik no lee subdirectorios: rutas en la raíz del volumen.
