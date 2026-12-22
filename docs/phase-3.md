@@ -1,6 +1,6 @@
 # Fase 3: generación y despliegue automático de apps web
 
-**Estado: implementada y verificada en CI (job `apps-live`, `main` en verde). Falta la prueba en el NAS real.** Este documento
+**Estado: completada y verificada tanto en CI como en el NAS real (21/12/2026).** Este documento
 fija el alcance, la arquitectura y los criterios de aceptación antes de escribir
 código. Lo implementado hasta hoy está en [phase-2.md](phase-2.md).
 
