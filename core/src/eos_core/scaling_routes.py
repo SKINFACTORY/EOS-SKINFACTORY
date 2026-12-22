@@ -8,6 +8,7 @@ En ``dry_run`` solo se registra; ``auto`` no existe aún y se trata como
 
 import hashlib
 import json
+from datetime import UTC, datetime
 from hmac import compare_digest
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -106,6 +107,26 @@ def _apply(
         _event(session, record, "scaling.apply_failed", actor)
 
 
+async def _seconds_since_last_applied(
+    session: AsyncSession, target: str
+) -> float | None:
+    """Segundos desde el último cambio aplicado, calculados en el servidor."""
+    last = await session.scalar(
+        select(ScalingProposalRecord.updated_at)
+        .where(
+            ScalingProposalRecord.target == target,
+            ScalingProposalRecord.status == ScalingProposalStatus.APPLIED.value,
+        )
+        .order_by(ScalingProposalRecord.updated_at.desc())
+        .limit(1)
+    )
+    if last is None:
+        return None
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=UTC)
+    return (datetime.now(UTC) - last).total_seconds()
+
+
 def _policies(request: Request) -> dict[str, ScalingPolicy]:
     policies: list[ScalingPolicy] = request.app.state.scaling_policies
     return {policy.target: policy for policy in policies}
@@ -175,7 +196,9 @@ async def propose(
         proposal = evaluate(
             policy,
             snapshot,
-            seconds_since_last_change=payload.seconds_since_last_change,
+            seconds_since_last_change=await _seconds_since_last_applied(
+                session, payload.target
+            ),
         )
     except ScalingError as exc:
         raise HTTPException(422, str(exc)) from None

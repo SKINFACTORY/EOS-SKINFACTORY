@@ -171,3 +171,11 @@ def test_fallo_del_actuador_deja_la_propuesta_aprobada_sin_aplicar(env: Env) -> 
     assert ok.status_code == 200 and ok.json()["status"] == "APPROVED"
     kinds = [e.event_type for e in env.events()]
     assert kinds[-1] == "scaling.apply_failed"
+
+
+def test_cooldown_lo_calcula_el_servidor_desde_la_ultima_aplicacion(env: Env) -> None:
+    first = env.propose("auto")
+    assert first.status_code == 201 and first.json()["status"] == "APPLIED"
+    # Dentro del cooldown de 300 s desde la última aplicación: no hay propuesta.
+    second = env.propose("auto")
+    assert second.status_code == 204
