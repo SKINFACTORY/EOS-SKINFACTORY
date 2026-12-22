@@ -553,6 +553,9 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Métricas (Fase 5, primer paso). Perfil opcional: no arranca salvo con
+  # `--profile metrics`. Sin puertos publicados y sin el socket de Docker
+  # (solo docker-socket-proxy y eos-sandbox lo montan, ver CLAUDE.md).
   cadvisor:
     profiles: ["metrics"]
     image: ${EOS_CADVISOR_IMAGE:-gcr.io/cadvisor/cadvisor:v0.49.1}
