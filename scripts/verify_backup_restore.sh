@@ -14,7 +14,9 @@
 #   scripts/verify_backup_restore.sh backups/eos.dump app_releases:0 users:1
 set -eu
 
-IMAGE=${EOS_RESTORE_POSTGRES_IMAGE:-postgres:16-alpine}
+IMAGE=${EOS_RESTORE_POSTGRES_IMAGE:-pgvector/pgvector:pg16}
+# Base donde se comprueban las tablas: la que crea el dump (por defecto "eos").
+CHECK_DB=${EOS_RESTORE_CHECK_DB:-eos}
 DUMP=${1:-}
 [ -n "$DUMP" ] || { echo "uso: $0 <dump> [tabla[:filas_minimas]] ..." >&2; exit 2; }
 [ -f "$DUMP" ] || { echo "FALLO: no existe el dump: $DUMP" >&2; exit 2; }
@@ -47,7 +49,7 @@ ok "Postgres temporal listo"
 # 3. Restaurar: formato custom (pg_restore) o SQL plano (psql).
 if docker exec -e PGPASSWORD="$PASSWORD" "$NAME" pg_restore --list /backup/dump >/dev/null 2>&1; then
   docker exec -e PGPASSWORD="$PASSWORD" "$NAME" \
-    pg_restore -U postgres -d restore_check --no-owner --exit-on-error /backup/dump \
+    pg_restore -U postgres -C -d postgres --no-owner --exit-on-error /backup/dump \
     || fail "pg_restore devolvió error"
   ok "restaurado con pg_restore"
 else
@@ -66,12 +68,12 @@ for spec in "$@"; do
   case "$min" in *[!0-9]*|"") fail "filas mínimas no válidas en: $spec" ;; esac
 
   exists=$(docker exec -e PGPASSWORD="$PASSWORD" "$NAME" \
-    psql -U postgres -d restore_check -tAc "SELECT to_regclass('public.$table') IS NOT NULL" ) \
+    psql -U postgres -d "$CHECK_DB" -tAc "SELECT to_regclass('public.$table') IS NOT NULL" ) \
     || fail "no se pudo consultar la tabla $table"
   [ "$exists" = "t" ] || fail "falta la tabla $table"
 
   rows=$(docker exec -e PGPASSWORD="$PASSWORD" "$NAME" \
-    psql -U postgres -d restore_check -tAc "SELECT count(*) FROM public.$table") \
+    psql -U postgres -d "$CHECK_DB" -tAc "SELECT count(*) FROM public.$table") \
     || fail "no se pudo contar filas de $table"
   [ "$rows" -ge "$min" ] || fail "$table tiene $rows filas, se esperaban al menos $min"
   ok "$table: $rows filas (mínimo $min)"
