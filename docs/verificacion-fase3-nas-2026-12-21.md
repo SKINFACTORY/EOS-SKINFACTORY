@@ -71,8 +71,37 @@ drwxr-xr-x    1 root     root            14 Dec  9 17:21 ..
 - **Rutas configuradas:** Solo `eos-api`, `eos-core`, `eos-ui` (plano de control). Sin rutas de apps dinámicas.
 - **Conclusión:** El stack corriendo en el NAS **predatinga la Fase 3**; falta desplegar el compose con `--profile apps` que incluye `traefik-routes-init`, el volumen `app_routes` y el proveedor `directory`.
 
+## Pendiente para mañana (23/12/2026)
+
+### Causa encontrada: por qué `alembic upgrade head` sigue fallando
+
+- **Alembic se conecta como `eos_app`**, no como `eos`.
+- `EOS_DATABASE_URL` en el contenedor `eos-core-1` define usuario `eos_app`.
+- `EOS_MIGRATION_DATABASE_URL` **no está definida** → Alembic cae en `database_url` (usuario `eos_app`).
+- `ALTER SCHEMA public OWNER TO eos` **ya aplicado** → `eos` tiene `CREATE` en `public`.
+- **`eos_app` NO tiene `CREATE` en `public`** (`has_schema_privilege('eos_app','public','CREATE') = false`).
+- Resultado: migración 0003 falla con `permission denied for schema public` al intentar `CREATE TABLE app_releases`.
+
+### Opción recomendada
+
+Definir `EOS_MIGRATION_DATABASE_URL` en el contenedor `eos-core-1` apuntando al usuario `eos` (owner del schema `public`):
+
+```bash
+EOS_MIGRATION_DATABASE_URL=postgresql+asyncpg://eos:test@postgres:5432/eos
+```
+
+Esto separa credenciales de migración (superusuario/owner) de credenciales de runtime (`eos_app`, privilegios mínimos).
+
+### Pasos para retomar (cada uno requiere aprobación explícita)
+
+1. **Aprobar y definir `EOS_MIGRATION_DATABASE_URL`** en el stack del NAS (variable de entorno en `eos-core` / `eos-deployer`).
+2. **Aprobar y ejecutar** `alembic upgrade head` desde `eos-core-1` (debería aplicar 0003, 0004, 0005 y dejar `alembic_version` en `0005`).
+3. **Aprobar y construir** imagen `web-login` (plantilla en nuevo `eos-core` o build manual) y arrancar contenedor.
+4. **Aprobar y desplegar** `docker compose --profile apps up -d` (trae `app_routes`, `traefik-routes-init`, proveedor `directory`).
+5. **Verificar** Traefik directory provider activo y rutas de apps funcionando.
+
 ## Notas
 
-- Los tres pasos siguen **pendientes** de ejecución real en el NAS.
+- Los tres pasos originales siguen **pendientes** de ejecución real en el NAS.
 - Fase 3 implementada y verificada en CI (`apps-live`), **no en el NAS real**.
 - El estado en `docs/phase-3.md` se ha corregido para reflejar esto.
