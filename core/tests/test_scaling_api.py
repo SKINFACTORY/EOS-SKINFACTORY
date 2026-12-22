@@ -78,6 +78,7 @@ def env() -> Iterator[Env]:
             _policy("dry", ScalingMode.DRY_RUN),
             _policy("manual", ScalingMode.APPROVAL_REQUIRED),
             _policy("tope", ScalingMode.APPROVAL_REQUIRED, max_replicas=1),
+            _policy("auto", ScalingMode.AUTO),
         ],
     )
     with TestClient(application) as client:
@@ -108,7 +109,7 @@ def test_approval_needs_human_token_and_exact_hash(env: Env) -> None:
     wrong = {"proposal_hash": "sha256:" + "0" * 64}
     assert env.client.post(url, json=wrong, headers=APPROVE).status_code == 409
     ok = env.client.post(url, json=body, headers=APPROVE)
-    assert ok.status_code == 200 and ok.json()["status"] == "APPROVED"
+    assert ok.status_code == 200 and ok.json()["status"] == "APPLIED"
     assert env.client.post(url, json=body, headers=APPROVE).status_code == 409
 
 
@@ -142,5 +143,31 @@ def test_eventos_de_auditoria_sin_texto_libre(env: Env) -> None:
         headers=APPROVE,
     )
     kinds = [e.event_type for e in env.events()]
-    assert kinds == ["scaling.proposed", "scaling.approved"]
+    assert kinds == ["scaling.proposed", "scaling.approved", "scaling.applied"]
     assert all(set(e.details) == {"hash", "status"} for e in env.events())
+
+
+def test_auto_aplica_dentro_de_politica_sin_aprobacion(env: Env) -> None:
+    response = env.propose("auto")
+    assert response.status_code == 201
+    assert response.json()["status"] == "APPLIED"
+    kinds = [e.event_type for e in env.events()]
+    assert kinds == ["scaling.proposed", "scaling.auto_applied"]
+
+
+class FailingApplier:
+    def apply(self, proposal: Any) -> bool:
+        return False
+
+
+def test_fallo_del_actuador_deja_la_propuesta_aprobada_sin_aplicar(env: Env) -> None:
+    env.client.app.state.scaling_applier = FailingApplier()  # type: ignore[attr-defined]
+    data = env.propose("manual").json()
+    ok = env.client.post(
+        f"/api/scaling/proposals/{data['id']}/approve",
+        json={"proposal_hash": data["proposal_hash"]},
+        headers=APPROVE,
+    )
+    assert ok.status_code == 200 and ok.json()["status"] == "APPROVED"
+    kinds = [e.event_type for e in env.events()]
+    assert kinds[-1] == "scaling.apply_failed"

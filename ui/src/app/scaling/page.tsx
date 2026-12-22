@@ -17,7 +17,8 @@ type Proposal = {
 const STATUS_LABEL: Record<string, string> = {
   DRY_RUN: "Solo registro (dry_run)",
   PENDING_APPROVAL: "Pendiente de aprobación",
-  APPROVED: "Aprobada (aún no aplicada)",
+  APPROVED: "Aprobada (no aplicada)",
+  APPLIED: "Aplicada (simulada, sin cambios reales)",
   REJECTED: "Rechazada",
 };
 

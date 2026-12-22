@@ -22,6 +22,8 @@ from eos_api.models import ScalingEvent, ScalingProposalRecord, ScalingProposalS
 from eos_core.apps_routes import _require_human
 from eos_core.scaling import (
     MetricSnapshot,
+    ScalingAction,
+    ScalingApplier,
     ScalingError,
     ScalingMode,
     ScalingPolicy,
@@ -71,6 +73,37 @@ def _proposal_hash(proposal: ScalingProposal) -> str:
         separators=(",", ":"),
     )
     return "sha256:" + hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _from_record(record: ScalingProposalRecord) -> ScalingProposal:
+    return ScalingProposal(
+        target=record.target,
+        action=ScalingAction(record.action),
+        from_replicas=record.from_replicas,
+        to_replicas=record.to_replicas,
+        mode=ScalingMode(record.mode),
+    )
+
+
+def _apply(
+    request: Request,
+    session: AsyncSession,
+    record: ScalingProposalRecord,
+    proposal: ScalingProposal,
+    *,
+    actor: str,
+    auto: bool,
+) -> None:
+    applier: ScalingApplier = request.app.state.scaling_applier
+    if applier.apply(proposal):
+        record.status = ScalingProposalStatus.APPLIED.value
+        if auto:
+            record.approved_by = actor
+            _event(session, record, "scaling.auto_applied", actor)
+        else:
+            _event(session, record, "scaling.applied", actor)
+    else:
+        _event(session, record, "scaling.apply_failed", actor)
 
 
 def _policies(request: Request) -> dict[str, ScalingPolicy]:
@@ -152,7 +185,7 @@ async def propose(
     if policy.mode is ScalingMode.DRY_RUN:
         proposal_status = ScalingProposalStatus.DRY_RUN
     else:
-        # ``auto`` aún no existe: se trata como aprobación humana (fallo cerrado).
+        # Auto también pasa por aquí; _apply la aplica dentro de límites.
         proposal_status = ScalingProposalStatus.PENDING_APPROVAL
 
     record = ScalingProposalRecord(
@@ -169,6 +202,8 @@ async def propose(
     session.add(record)
     await session.flush()
     _event(session, record, "scaling.proposed", "eos-core")
+    if policy.mode is ScalingMode.AUTO:
+        _apply(request, session, record, proposal, actor="policy-auto", auto=True)
     await session.commit()
     return _response(record)
 
@@ -193,6 +228,7 @@ async def list_proposals(
 async def approve(
     proposal_id: UUID,
     payload: DecisionRequest,
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> ProposalResponse:
     record = await _get(session, proposal_id, lock=True)
@@ -205,6 +241,7 @@ async def approve(
     record.status = ScalingProposalStatus.APPROVED.value
     record.approved_by = "human-approval-token"
     _event(session, record, "scaling.approved", "human")
+    _apply(request, session, record, _from_record(record), actor="eos-api", auto=False)
     await session.commit()
     return _response(record)
 

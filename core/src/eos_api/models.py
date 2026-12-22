@@ -28,6 +28,7 @@ class Base(DeclarativeBase):
 class ActionStatus(StrEnum):
     PENDING_APPROVAL = "PENDING_APPROVAL"
     APPROVED = "APPROVED"
+    APPLIED = "APPLIED"
     REJECTED = "REJECTED"
     EXECUTED = "EXECUTED"
     FAILED = "FAILED"
@@ -264,6 +265,7 @@ class ScalingProposalStatus(StrEnum):
     DRY_RUN = "DRY_RUN"
     PENDING_APPROVAL = "PENDING_APPROVAL"
     APPROVED = "APPROVED"
+    APPLIED = "APPLIED"
     REJECTED = "REJECTED"
 
 
@@ -271,7 +273,8 @@ class ScalingProposalRecord(Base):
     __tablename__ = "scaling_proposals"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('DRY_RUN', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED')",
+            "status IN ('DRY_RUN', 'PENDING_APPROVAL', 'APPROVED', "
+            "'APPLIED', 'REJECTED')",
             name="ck_scaling_proposals_status",
         ),
     )

@@ -40,7 +40,8 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.CheckConstraint(
-            "status IN ('DRY_RUN', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED')",
+            "status IN ('DRY_RUN', 'PENDING_APPROVAL', 'APPROVED', "
+            "'APPLIED', 'REJECTED')",
             name="ck_scaling_proposals_status",
         ),
         sa.PrimaryKeyConstraint("id"),

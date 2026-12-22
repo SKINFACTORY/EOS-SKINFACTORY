@@ -7,6 +7,7 @@ Quien aplica el cambio es eos-api, tras validar la aprobación.
 import enum
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 import yaml
 
@@ -128,3 +129,16 @@ def load_policies(path: Path) -> list[ScalingPolicy]:
             )
         )
     return policies
+
+
+class ScalingApplier(Protocol):
+    """Aplica una propuesta ya aprobada. Devuelve False si no se pudo."""
+
+    def apply(self, proposal: ScalingProposal) -> bool: ...
+
+
+class SimulatedScalingApplier:
+    """Actuador de simulación: no toca Docker ni servicios reales."""
+
+    def apply(self, proposal: ScalingProposal) -> bool:
+        return True
