@@ -57,9 +57,8 @@ Opción 3, con los límites que se describen abajo.
   mapeo ID → app mantenido por `eos-deployer`, que ya conoce las etiquetas
   `eos.app=<slug>`. Requiere rediseñar la consulta del escalador.
 
-## Pendiente antes de aceptar
-
-- Decidir entre la opción 3 (aceptando el riesgo de `Env`) y la opción 4.
-- Si se acepta la 3, actualizar la regla de `.claude/CLAUDE.md`, la lista de
-  servicios que montan el socket en `docs/phase-5.md`, y probar en el NAS que
-  `container_memory_working_set_bytes{name=~".*prometheus.*"}` devuelve datos.
+## Estado de las métricas por contenedor (2026-12-22)
+- El Docker del NAS (29.6.2) usa el snapshotter de containerd. cAdvisor v0.49.1 no puede leer sus capas y no expone métricas por contenedor.
+- cAdvisor v0.60.4 no existe en gcr.io. cAdvisor v0.61.1 está en ghcr.io, pero sigue sin poder leer el socket de containerd desde el contenedor, así que tampoco sirve.
+- Decisión: opción 3. Las métricas por contenedor quedan pendientes hasta tener una versión verificada de cAdvisor, o un cambio aprobado en la configuración de Docker con copia de seguridad.
+- El proxy de solo lectura se mantiene en el compose. cAdvisor v0.49.1 sigue funcionando (healthy) y Prometheus tiene sus objetivos en "up".
