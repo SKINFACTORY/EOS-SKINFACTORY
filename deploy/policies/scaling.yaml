@@ -1,0 +1,10 @@
+# Fase 5: políticas de escalado. Umbrales conservadores de partida.
+# Modo por defecto: dry_run (solo registra propuestas, no aplica nada).
+policies:
+  - target: web-login
+    min_replicas: 1
+    max_replicas: 2
+    cpu_threshold: 80
+    mem_threshold: 85
+    cooldown_seconds: 300
+    mode: dry_run
