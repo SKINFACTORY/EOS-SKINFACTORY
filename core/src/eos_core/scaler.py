@@ -19,7 +19,9 @@ class MetricsUnavailableError(RuntimeError):
     """Prometheus no devolvió datos para el objetivo."""
 
 
-_SELECTOR = 'container_label_com_docker_compose_service="{target}"'
+# cAdvisor lleva --store_container_labels=false, así que no hay etiquetas de Compose;
+# se filtra por el nombre del contenedor, que sí se exporta.
+_SELECTOR = 'name=~".*{target}.*"'
 
 
 @dataclass(frozen=True)

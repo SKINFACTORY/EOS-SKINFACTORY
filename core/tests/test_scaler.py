@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from eos_core.scaler import (
+    MetricQueries,
     MetricsUnavailableError,
     PrometheusMetricsSource,
     run_cycle,
@@ -126,3 +127,10 @@ def test_serve_repite_ciclos_sin_esperar_en_pruebas() -> None:
     results = serve([_policy()], source, core_client, interval_seconds=0, max_cycles=2)
 
     assert results == [{"web-login": "204"}, {"web-login": "204"}]
+
+
+def test_consultas_no_dependen_de_etiquetas_de_compose() -> None:
+    queries = MetricQueries()
+    for template in (queries.cpu, queries.memory, queries.replicas):
+        assert "container_label_" not in template
+        assert "{target}" in template
