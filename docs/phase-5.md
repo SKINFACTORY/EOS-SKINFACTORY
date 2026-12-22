@@ -91,8 +91,9 @@ Migración Alembic aditiva, mismo patrón que la Fase 3.
 
 ## Seguridad
 
-- `eos-scaler` monta el socket de Docker **en solo lectura** (o, mejor, pasa
-  por el mismo proxy de socket del ADR-0003 de la Fase 3, limitado a lecturas).
+- `eos-scaler` no monta el socket de Docker. Lee métricas de Prometheus por la
+  red interna `metrics_net` y solo propone cambios; las acciones las aplica
+  `eos-api`, nunca él mismo.
 - Ninguna propuesta se aplica sin pasar por `eos-api`; `eos-scaler` no tiene
   credenciales para escalar nada él mismo.
 - Los límites de la política (`max_replicas`, topes de CPU/memoria) son el
