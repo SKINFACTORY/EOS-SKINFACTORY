@@ -62,3 +62,7 @@ Opción 3, con los límites que se describen abajo.
 - cAdvisor v0.60.4 no existe en gcr.io. cAdvisor v0.61.1 está en ghcr.io, pero sigue sin poder leer el socket de containerd desde el contenedor, así que tampoco sirve.
 - Decisión: opción 3. Las métricas por contenedor quedan pendientes hasta tener una versión verificada de cAdvisor, o un cambio aprobado en la configuración de Docker con copia de seguridad.
 - El proxy de solo lectura se mantiene en el compose. cAdvisor v0.49.1 sigue funcionando (healthy) y Prometheus tiene sus objetivos en "up".
+
+## Decisión sobre métricas por contenedor (2026-12-22)
+
+Se mantiene cAdvisor v0.49.1 sin métricas por contenedor. Docker 29.6.2 del NAS usa el snapshotter de containerd, que cAdvisor v0.49.1 no lee. Desactivar el snapshotter reiniciaría Docker para todas las apps, y montar el socket de containerd incumple la regla de que solo el proxy monta el socket. Se revisará en una fase posterior.
