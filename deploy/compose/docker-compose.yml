@@ -595,6 +595,35 @@ services:
       - cadvisor
     mem_limit: 192m
 
+  # eos-scaler (Fase 5). Perfil metrics; arranca en dry_run según
+  # deploy/policies/scaling.yaml, así que solo registra propuestas.
+  # Sin socket de Docker: lee Prometheus y delega en eos-core.
+  # Solo redes internas (metrics_net y redis_internal, que alcanza eos-core).
+  eos-scaler:
+    profiles: ["metrics"]
+    image: ${EOS_SANDBOX_IMAGE:-eos-sandbox:local}
+    command: ["python", "-m", "eos_core.scaler"]
+    environment:
+      EOS_SCALING_POLICIES: /etc/eos/scaling.yaml
+      EOS_PROMETHEUS_URL: http://prometheus:9090
+      EOS_CORE_URL: http://eos-core:8001
+      EOS_SCALER_INTERVAL_SECONDS: "60"
+    volumes:
+      - ../policies/scaling.yaml:/etc/eos/scaling.yaml:ro
+    networks:
+      - metrics_net
+      - redis_internal
+    depends_on:
+      - prometheus
+      - eos-core
+    mem_limit: 128m
+    cpus: 0.25
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
 volumes:
   app_routes:
   postgres_data:
