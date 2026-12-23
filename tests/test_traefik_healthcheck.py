@@ -8,11 +8,11 @@ class TraefikHealthcheckTests(unittest.TestCase):
     def setUp(self) -> None:
         self.text = COMPOSE.read_text(encoding="utf-8")
 
-    def test_healthcheck_reads_embedded_static_config_for_ping_entrypoint(self) -> None:
-        # El ping está en el entrypoint :8081 de traefik_static; sin el fichero de
-        # configuración, traefik healthcheck usa el puerto 8080 por defecto y falla.
+    def test_healthcheck_pings_entrypoint_8081_with_wget(self) -> None:
+        # `traefik healthcheck` se queda colgado al ejecutarse con docker exec en el NAS;
+        # wget contra el entrypoint ping (:8081) responde en milisegundos.
         self.assertIn(
-            '["CMD", "traefik", "healthcheck", "--ping", "--configfile=/etc/traefik/traefik.yml"]',
+            '["CMD", "wget", "-qO-", "http://127.0.0.1:8081/ping"]',
             self.text,
         )
 
