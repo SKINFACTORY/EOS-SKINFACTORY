@@ -165,7 +165,7 @@ services:
       - "9000"
     user: "10001:10001"
     group_add:
-      - "${EOS_DOCKER_GID:-0}"
+      - "${EOS_DOCKER_GID:-1000}"
     environment:
       EOS_SANDBOX_IMAGE: ${EOS_SANDBOX_IMAGE:-eos-sandbox:local}
       EOS_SANDBOX_WORKSPACE_VOLUME: ${COMPOSE_PROJECT_NAME:-eos-skinfactory}_workspace_data
